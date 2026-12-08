@@ -39,7 +39,9 @@
     "release": "bun scripts/release.ts",
     "build:binaries": "bun scripts/build-binaries.ts",
     "sync:canary": "bun scripts/release-channel.ts sync:canary",
-    "promote:stable": "bun scripts/release-channel.ts promote:stable"
+    "promote:stable": "bun scripts/release-channel.ts promote:stable",
+    "release:canary": "bun run scripts/release-channel.ts sync-canary --release",
+    "release:stable": "bun run scripts/release-channel.ts promote-stable --tag --release"
   },
   "devDependencies": {
     "@changesets/changelog-github": "^1.0.1",
