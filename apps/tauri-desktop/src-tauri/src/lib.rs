@@ -1,0 +1,190 @@
+// Rust shell: the server sidecar lifecycle, the tray and the global soundboard
+// shortcuts. Everything user-facing lives in the dashboard the sidecar serves
+// (http://127.0.0.1:<port>/multichat.html); this process only supervises it.
+
+mod localhttp;
+mod server;
+mod shortcuts;
+
+use std::sync::Mutex;
+
+use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
+use tauri_plugin_global_shortcut::{Shortcut, ShortcutState};
+
+/// Desktop default port. 8090 keeps the sidecar clear of the CLI server's 8080
+/// (set TIKLIVE_DESKTOP_PORT to change).
+pub const DEFAULT_PORT: u16 = 8090;
+
+pub struct DesktopState {
+    pub port: u16,
+    /// The running server sidecar, if it started. Killed on every exit path.
+    pub child: Mutex<Option<std::process::Child>>,
+    /// Parsed accelerator → soundboard pad id, rebuilt on every refresh.
+    pub pads: Mutex<Vec<(Shortcut, String)>>,
+}
+
+pub fn run() {
+    let port = std::env::var("TIKLIVE_DESKTOP_PORT")
+        .ok()
+        .and_then(|value| value.trim().parse::<u16>().ok())
+        .unwrap_or(DEFAULT_PORT);
+
+    let state = DesktopState {
+        port,
+        child: Mutex::new(None),
+        pads: Mutex::new(Vec::new()),
+    };
+
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+        }))
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, shortcut, event| {
+                    if event.state() != ShortcutState::Pressed {
+                        return;
+                    }
+                    let pad_id = app
+                        .state::<DesktopState>()
+                        .pads
+                        .lock()
+                        .ok()
+                        .and_then(|pads| {
+                            pads.iter()
+                                .find(|(registered, _)| registered == shortcut)
+                                .map(|(_, id)| id.clone())
+                        });
+                    let Some(pad_id) = pad_id else { return };
+                    let port = app.state::<DesktopState>().port;
+                    // The POST is instant (the server broadcasts over WebSocket), but keep
+                    // the event loop free even if the local server is momentarily busy.
+                    std::thread::spawn(move || {
+                        let _ = localhttp::play_pad(port, &pad_id);
+                    });
+                })
+                .build(),
+        )
+        .manage(state)
+        .setup(move |app| {
+            let handle = app.handle().clone();
+            build_tray(&handle);
+
+            // Boot off the main thread: spawn the sidecar, wait for /api/health,
+            // then open the dashboard window and sync the soundboard shortcuts.
+            std::thread::spawn(move || boot(handle, port));
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("error while building tiklive desktop")
+        .run(|app, event| match event {
+            RunEvent::ExitRequested { .. } | RunEvent::Exit => stop_sidecar(app),
+            _ => {}
+        });
+}
+
+fn boot(app: tauri::AppHandle, port: u16) {
+    let data_dir = app
+        .path()
+        .app_data_dir()
+        .unwrap_or_else(|_| std::env::temp_dir().join("tiklive-desktop"));
+    let _ = std::fs::create_dir_all(&data_dir);
+
+    let started = server::start(&app, port, &data_dir).and_then(|child| {
+        app.state::<DesktopState>()
+            .child
+            .lock()
+            .map(|mut slot| *slot = Some(child))
+            .map_err(|e| e.to_string())
+    });
+    if let Err(error) = started {
+        eprintln!("tiklive: could not start the local server: {error}");
+    }
+
+    let healthy = server::wait_for_health(port, std::time::Duration::from_secs(30));
+    if !healthy {
+        eprintln!("tiklive: the local server did not become healthy on port {port}");
+    }
+
+    let url = format!("http://127.0.0.1:{port}/multichat.html");
+    if let Err(error) = open_dashboard(&app, &url) {
+        eprintln!("tiklive: could not open the dashboard window: {error}");
+    }
+
+    // Initial sync, then keep pads fresh without stealing focus from a game: refresh is
+    // idempotent and cheap (one local GET), and re-registering unchanged combos is a
+    // no-op at the OS level. The thread dies with the process on exit.
+    shortcuts::refresh_shortcuts(&app);
+    loop {
+        std::thread::sleep(std::time::Duration::from_secs(10));
+        shortcuts::refresh_shortcuts(&app);
+    }
+}
+
+fn build_tray(app: &tauri::AppHandle) {
+    use tauri::menu::{Menu, MenuItem};
+    use tauri::tray::TrayIconBuilder;
+
+    let open = MenuItem::with_id(app, "open", "Abrir panel", true, None::<&str>).unwrap();
+    let refresh = MenuItem::with_id(app, "refresh", "Recargar atajos", true, None::<&str>).unwrap();
+    let quit = MenuItem::with_id(app, "quit", "Salir", true, None::<&str>).unwrap();
+    let menu = Menu::with_items(app, &[&open, &refresh, &quit]).unwrap();
+
+    let mut builder = TrayIconBuilder::with_id("main-tray")
+        .menu(&menu)
+        .tooltip("TikLive Multichat")
+        .on_menu_event(move |app, event| match event.id.as_ref() {
+            "open" => show_main_window(app),
+            "refresh" => shortcuts::refresh_shortcuts(app),
+            "quit" => app.exit(0),
+            _ => {}
+        });
+    if let Some(icon) = app.default_window_icon() {
+        builder = builder.icon(icon.clone());
+    }
+    let _ = builder.build(app);
+}
+
+fn open_dashboard(app: &tauri::AppHandle, url: &str) -> tauri::Result<()> {
+    WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url.parse().unwrap()))
+        .title("TikLive Multichat")
+        .inner_size(1280.0, 860.0)
+        .min_inner_size(720.0, 480.0)
+        .visible(true)
+        .build()
+        .map(|_| ())
+}
+
+fn show_main_window(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+        return;
+    }
+    // The window was closed to the tray; rebuild it against the running sidecar.
+    let port = app.state::<DesktopState>().port;
+    let url = format!("http://127.0.0.1:{port}/multichat.html");
+    let _ = open_dashboard(app, &url);
+}
+
+/// Terminates the sidecar once from any exit path. The compiled Bun server (or the
+/// `bun` dev process) does not need a graceful handshake here: it flushes stores on
+/// SIGTERM-like shutdown and pre-import snapshots keep user data safe.
+fn stop_sidecar(app: &tauri::AppHandle) {
+    // Release the game's keys first so nothing fires while the server goes down.
+    shortcuts::unregister_all(app);
+    let child = app
+        .state::<DesktopState>()
+        .child
+        .lock()
+        .ok()
+        .and_then(|mut slot| slot.take());
+    if let Some(mut child) = child {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+}

@@ -1,0 +1,70 @@
+# Dependencies & build output
+node_modules/
+dist/
+*.tsbuildinfo
+coverage/
+.vitest/
+
+# Environment & secrets (server tokens, API keys)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*.p12
+*.p8
+*.pfx
+secrets/
+credentials*.json
+
+# TikTok session data: cookies, captured traffic, browser profiles
+.tiklive/
+cookies*.json
+*cookies*.txt
+*.har
+browser-profile/
+profile/
+user-data-dir/
+captures/
+playwright/.auth/
+playwright-report/
+test-results/
+
+# Logs & runtime
+*.log
+logs/
+*.pid
+
+# OS & editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+*~
+
+# Reference repos (synced locally, never committed)
+.repos/
+
+# Desktop app build output
+
+apps/tauri-desktop/src-tauri/binaries/
+
+# Copied from the repo root when packing
+packages/*/LICENSE
+.release/
+dist/bin/
+packages/server/src/generated/
+
+# Local test media at the repo root (do not ignore example media)
+/*.mp3
+
+# Temporary tooling and agent state
+target/
+.swarm/
+.swarm-worktrees/
+.opencode/
+.agents/
+skills-lock.json

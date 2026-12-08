@@ -1,0 +1,347 @@
+<!doctype html>
+<!--
+  Live chat poll overlay, driven by the multichat server.
+    http://localhost:8080/overlays/poll.html
+  Reads GET /api/poll on load, then live `poll.update` messages from /ws/multichat.
+  Hides itself when there is no poll; shows animated bars, votes and a countdown.
+  Options:
+    &demo=1         loop a sample poll locally (no server needed)
+    &theme=dark     dark | light                (default dark)
+    &accent=#ff4f8b bar gradient start color    (default #ff4f8b)
+    &width=420      card width in px, 280-720   (default 420)
+    &hideAfter=15   seconds the result stays on screen after closing, 0 = keep (default 15)
+    &token=…        if the server requires one
+-->
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>tiklive poll</title>
+    <style>
+      :root {
+        --accent: #ff4f8b;
+        --accent-2: #ffd166;
+        --card: rgba(16, 16, 22, 0.78);
+        --text: #ffffff;
+        --muted: rgba(255, 255, 255, 0.65);
+        --track: rgba(255, 255, 255, 0.14);
+      }
+      .light {
+        --card: rgba(255, 255, 255, 0.92);
+        --text: #16161d;
+        --muted: rgba(22, 22, 29, 0.6);
+        --track: rgba(22, 22, 29, 0.1);
+      }
+      html,
+      body {
+        margin: 0;
+        background: transparent;
+        font-family:
+          system-ui,
+          -apple-system,
+          "Segoe UI",
+          sans-serif;
+        color: var(--text);
+      }
+      .poll {
+        position: fixed;
+        inset: auto 16px 16px 16px;
+        max-width: var(--w, 420px);
+        margin: 0 auto;
+        padding: 14px 16px 12px;
+        border-radius: 16px;
+        background: var(--card);
+        box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25);
+        transition:
+          opacity 0.35s ease,
+          transform 0.35s ease;
+      }
+      .poll.hidden,
+      .poll.gone {
+        opacity: 0;
+        transform: translateY(12px);
+        pointer-events: none;
+      }
+      .poll.gone {
+        display: none;
+      }
+      .head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 10px;
+      }
+      .title {
+        font-weight: 700;
+        font-size: 18px;
+        line-height: 1.25;
+      }
+      .timer {
+        font-variant-numeric: tabular-nums;
+        font-weight: 700;
+        font-size: 15px;
+        color: var(--accent-2);
+        white-space: nowrap;
+      }
+      .closed .timer {
+        color: #44d17a;
+      }
+      .opt {
+        margin: 8px 0;
+      }
+      .meta {
+        display: flex;
+        justify-content: space-between;
+        font-size: 14px;
+        font-weight: 600;
+        margin-bottom: 3px;
+      }
+      .meta .label {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .meta .pct {
+        font-variant-numeric: tabular-nums;
+        color: var(--muted);
+        white-space: nowrap;
+        margin-left: 8px;
+      }
+      .opt.winner .meta .label::after {
+        content: " 🏆";
+      }
+      .track {
+        height: 14px;
+        border-radius: 7px;
+        background: var(--track);
+        overflow: hidden;
+      }
+      .fill {
+        height: 100%;
+        width: 0;
+        border-radius: 7px;
+        background: linear-gradient(90deg, var(--accent), var(--accent-2));
+        transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      .opt.winner .fill {
+        background: linear-gradient(90deg, #44d17a, #b5ff7a);
+      }
+      .foot {
+        margin-top: 9px;
+        font-size: 12.5px;
+        color: var(--muted);
+        display: flex;
+        justify-content: space-between;
+      }
+      .hint {
+        font-size: 12px;
+        opacity: 0.85;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="poll hidden gone" id="poll">
+      <div class="head">
+        <div class="title" id="title"></div>
+        <div class="timer" id="timer"></div>
+      </div>
+      <div id="options"></div>
+      <div class="foot">
+        <span id="total"></span>
+        <span class="hint" id="hint"></span>
+      </div>
+    </div>
+    <script type="module">
+      const params = new URLSearchParams(location.search);
+      const demo = params.get("demo") === "1";
+      const width = Math.min(720, Math.max(280, Number(params.get("width")) || 420));
+      const hideAfter = Math.min(600, Math.max(0, Number(params.get("hideAfter") ?? 15) || 0));
+      const accent = /^#[0-9a-fA-F]{6}$/.test(params.get("accent") ?? "") ? params.get("accent") : "#ff4f8b";
+
+      const card = document.getElementById("poll");
+      const titleEl = document.getElementById("title");
+      const timerEl = document.getElementById("timer");
+      const optionsEl = document.getElementById("options");
+      const totalEl = document.getElementById("total");
+      const hintEl = document.getElementById("hint");
+      card.style.setProperty("--w", `${width}px`);
+      card.style.setProperty("--accent", accent);
+      if (params.get("theme") === "light") document.body.classList.add("light");
+
+      function lighten(hex, amount) {
+        const num = Number.parseInt(hex.slice(1), 16);
+        const mix = (c) => Math.round(c + (255 - c) * amount);
+        return `rgb(${mix((num >> 16) & 255)}, ${mix((num >> 8) & 255)}, ${mix(num & 255)})`;
+      }
+      card.style.setProperty("--accent-2", lighten(accent, 0.45));
+
+      let poll = null;
+      let rows = [];
+      let closedAt = 0;
+      let hideTimer;
+
+      const fmtTime = (ms) => {
+        const s = Math.max(0, Math.round(ms / 1000));
+        return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+      };
+
+      function build(p) {
+        optionsEl.textContent = "";
+        rows = p.options.map((option) => {
+          const opt = document.createElement("div");
+          opt.className = "opt";
+          const meta = document.createElement("div");
+          meta.className = "meta";
+          const label = document.createElement("span");
+          label.className = "label";
+          label.textContent = option.label;
+          const pct = document.createElement("span");
+          pct.className = "pct";
+          meta.append(label, pct);
+          const track = document.createElement("div");
+          track.className = "track";
+          const fill = document.createElement("div");
+          fill.className = "fill";
+          track.append(fill);
+          opt.append(meta, track);
+          optionsEl.append(opt);
+          return { opt, pct, fill };
+        });
+      }
+
+      function paint() {
+        if (!poll) return;
+        const total = poll.options.reduce((sum, option) => sum + option.votes, 0);
+        poll.options.forEach((option, index) => {
+          const row = rows[index];
+          if (!row) return;
+          const share = total > 0 ? (option.votes / total) * 100 : 0;
+          row.fill.style.width = `${share.toFixed(1)}%`;
+          row.pct.textContent = `${Math.round(share)}% · ${option.votes}`;
+          row.opt.classList.toggle("winner", poll.status === "closed" && option.key === poll.winnerKey);
+        });
+        totalEl.textContent = `${total} vote${total === 1 ? "" : "s"}`;
+        card.classList.toggle("closed", poll.status === "closed");
+        timerEl.textContent = poll.status === "open" ? "…" : "closed";
+        hintEl.textContent = poll.status === "open" ? `vote in chat: type the number` : "";
+        tick();
+      }
+
+      function tick() {
+        if (!poll) return;
+        if (poll.status === "open" && poll.endsAt) {
+          timerEl.textContent = fmtTime(poll.endsAt - Date.now());
+        }
+        if (poll.status === "closed" && hideAfter > 0 && closedAt > 0 && Date.now() - closedAt >= hideAfter * 1000) {
+          show(null);
+        }
+      }
+      setInterval(tick, 250);
+
+      function show(next) {
+        clearTimeout(hideTimer);
+        const samePoll = next && poll && next.id === poll.id && next.status === poll.status;
+        poll = next;
+        if (!poll) {
+          card.classList.add("hidden");
+          // Remove from the layout once the fade-out finished (clean "no poll" state).
+          hideTimer = setTimeout(() => card.classList.add("gone"), 400);
+          return;
+        }
+        if (poll.status === "closed") closedAt = Date.now();
+        card.classList.remove("gone", "hidden");
+        titleEl.textContent = poll.question;
+        if (!samePoll || rows.length !== poll.options.length) {
+          build(poll);
+          // Let the initial 0% width land before animating so bars grow on first paint.
+          requestAnimationFrame(paint);
+        } else {
+          paint();
+        }
+      }
+
+      const withToken = (url) => {
+        const token = params.get("token");
+        if (!token) return url;
+        const target = new URL(url, location.origin);
+        target.searchParams.set("token", token);
+        return target.toString();
+      };
+
+      if (demo) {
+        const QUESTIONS = [
+          { question: "¿Qué juego jugamos esta noche?", options: ["Valorant", "Minecraft", "Fortnite", "Just Chatting"] },
+          { question: "¿Reweemos la VOD o estrenamos?", options: ["Reweemos", "Estrenamos"] },
+        ];
+        let round = 0;
+        const runDemo = () => {
+          const spec = QUESTIONS[round % QUESTIONS.length];
+          round += 1;
+          const startedAt = Date.now();
+          const state = {
+            id: `demo-${startedAt}`,
+            question: spec.question,
+            options: spec.options.map((label, index) => ({ key: String(index + 1), label, votes: 0 })),
+            status: "open",
+            startedAt,
+            endsAt: startedAt + 14000,
+            totalVotes: 0,
+          };
+          show(state);
+          const voting = setInterval(() => {
+            const option = state.options[Math.floor(Math.random() * state.options.length)];
+            option.votes += 1 + Math.floor(Math.random() * 3);
+            poll = state;
+            paint();
+          }, 700);
+          setTimeout(() => {
+            clearInterval(voting);
+            state.status = "closed";
+            let best = state.options[0];
+            for (const option of state.options) if (option.votes > best.votes) best = option;
+            state.winnerKey = best.key;
+            poll = state;
+            closedAt = Date.now();
+            paint();
+            setTimeout(runDemo, Math.max(4000, (hideAfter || 4) * 1000));
+          }, 14000);
+        };
+        runDemo();
+      } else {
+        // Current state first, then live updates over the shared multichat socket.
+        fetch(withToken("/api/poll"))
+          .then((response) => (response.ok ? response.json() : { poll: null }))
+          .then((body) => show(body.poll ?? null))
+          .catch(() => {});
+
+        (function connect() {
+          let socket;
+          try {
+            const scheme = location.protocol === "https:" ? "wss:" : "ws:";
+            socket = new WebSocket(withToken(`${scheme}//${location.host}/ws/multichat`));
+          } catch {
+            return;
+          }
+          socket.addEventListener("message", (event) => {
+            let message;
+            try {
+              message = JSON.parse(event.data);
+            } catch {
+              return;
+            }
+            if (message.type === "poll.update") show(message.poll ?? null);
+          });
+          socket.addEventListener("open", () => {
+            // Re-sync on reconnect: updates could have been missed while offline.
+            fetch(withToken("/api/poll"))
+              .then((response) => (response.ok ? response.json() : { poll: null }))
+              .then((body) => show(body.poll ?? null))
+              .catch(() => {});
+          });
+          socket.addEventListener("error", () => socket.close());
+          socket.addEventListener("close", () => setTimeout(connect, 3000));
+        })();
+      }
+    </script>
+  </body>
+</html>

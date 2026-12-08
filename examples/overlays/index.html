@@ -1,0 +1,2459 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Dashboard · tiklive</title>
+    <script>
+      try {
+        var t = localStorage.getItem("tiklive.theme");
+        document.documentElement.dataset.theme = t === "light" || t === "dark" ? t : "system";
+      } catch {}
+    </script>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/app/app.css" />
+    <style>
+      /* ---------- Onboarding (no sidebar) ---------- */
+      .onboarding {
+        position: fixed;
+        inset: 0;
+        overflow-y: auto;
+        background: var(--bg);
+      }
+      .onb-inner {
+        box-sizing: border-box;
+        min-height: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 28px;
+        padding: 32px 24px;
+      }
+      .onb-card {
+        width: 100%;
+        max-width: 420px;
+        padding: 28px;
+      }
+      .onb-card h1 {
+        margin: 20px 0 10px;
+        font-size: 22px;
+        line-height: 1.25;
+      }
+      .onb-card form {
+        margin-top: 22px;
+      }
+      .onb-card .affix {
+        display: flex;
+        width: 100%;
+      }
+      .onb-card .input {
+        width: 100%;
+        height: 40px;
+        font-size: 15px;
+      }
+      .btn-block {
+        width: 100%;
+        height: 40px;
+        margin-top: 12px;
+        font-size: 14px;
+      }
+      .onb-actions {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 4px;
+        margin-top: 10px;
+      }
+      .fine {
+        margin-top: 18px;
+        color: var(--muted);
+        font-size: 12px;
+        text-align: center;
+      }
+      .steps {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 24px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .steps li {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .num {
+        display: grid;
+        place-items: center;
+        flex: none;
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        background: var(--accent-soft);
+        color: var(--accent);
+        font-size: 12px;
+        font-weight: 700;
+      }
+
+      /* ---------- Live view: fills the window under the header. Only the chat and the gifts scroll. ---------- */
+      #main {
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      /* The app.css header padding lines up with the centered 920px column. This page is full width. */
+      .page-header {
+        flex: none;
+        padding: 0 20px;
+      }
+      .dash {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        min-height: 0;
+        max-width: none;
+        margin: 0;
+        padding: 0;
+      }
+      .notice {
+        display: flex;
+        flex: none;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px 16px;
+        margin: 12px 20px 0;
+        padding: 10px 14px;
+        background: var(--accent-soft);
+        border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+        border-radius: var(--radius-sm);
+        font-size: 13.5px;
+      }
+
+      /* Test events menu (in the page header) */
+      .menu-wrap {
+        position: relative;
+      }
+      .menu {
+        position: absolute;
+        top: calc(100% + 6px);
+        right: 0;
+        z-index: 20;
+        min-width: 210px;
+        padding: 6px;
+        background: var(--surface);
+        border: 1px solid var(--line-strong);
+        border-radius: var(--radius-sm);
+        box-shadow: var(--shadow);
+      }
+      .menu-item {
+        display: flex;
+        align-items: center;
+        width: 100%;
+        height: 32px;
+        padding: 0 10px;
+        background: transparent;
+        border: 0;
+        border-radius: 6px;
+        color: var(--text);
+        font-size: 13px;
+        text-align: left;
+      }
+      .menu-item:hover,
+      .menu-item:focus-visible {
+        background: var(--hover);
+      }
+
+      /* Header toggles */
+      .icon-btn {
+        flex: none;
+        width: 32px;
+        height: 32px;
+        padding: 0;
+      }
+      /* Header panel toggles: muted when closed, highlighted when open. */
+      .icon-btn[aria-pressed="false"] {
+        color: var(--muted);
+      }
+      .icon-btn[aria-pressed="true"] {
+        background: var(--hover);
+        color: var(--text);
+      }
+
+      /* Room bar: who, status, and the room's numbers. Full width, with a hairline below. */
+      .room {
+        display: flex;
+        flex: none;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 14px;
+        padding: 12px 20px;
+        border-bottom: 1px solid var(--line);
+      }
+      .who {
+        display: flex;
+        flex: 0 1 auto;
+        align-items: baseline;
+        gap: 6px;
+        min-width: 0;
+      }
+      .who-name {
+        overflow: hidden;
+        font-size: 15px;
+        font-weight: 600;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        min-width: 0;
+      }
+      .who-handle {
+        flex: none;
+        font-size: 13px;
+        white-space: nowrap;
+      }
+      .room-status {
+        display: flex;
+        flex: 1 1 160px;
+        min-width: 0;
+        margin: 0;
+        overflow: hidden;
+        color: var(--muted);
+        font-size: 13px;
+        white-space: nowrap;
+      }
+      .room-status.error {
+        color: var(--danger);
+      }
+      .room-title {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .room-live {
+        flex: none;
+        white-space: nowrap;
+      }
+      .room-title + .room-live::before {
+        content: "·";
+        margin: 0 6px;
+        color: var(--faint);
+      }
+      .room-stats {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 18px;
+        margin: 0 0 0 auto;
+        padding: 0;
+      }
+      .room-stat {
+        display: flex;
+        align-items: baseline;
+        gap: 6px;
+        margin: 0;
+      }
+      .stat-label {
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .stat-value {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 600;
+      }
+
+      /* Body: chat on the left, preview and gifts on the right */
+      .live-body {
+        --side-width: 340px; /* set by the resize script, clamped to the window */
+        display: flex;
+        flex: 1 1 auto;
+        min-height: 0;
+      }
+      .chat-col {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        min-width: 0;
+        min-height: 0;
+      }
+      .side {
+        display: flex;
+        position: relative;
+        flex: none;
+        flex-direction: column;
+        width: var(--side-width);
+        min-height: 0;
+        /* The preview sizes its video from the column height (cqh) */
+        container-type: size;
+        border-left: 1px solid var(--line);
+      }
+      /* Drag handle on the left edge. The 8px hit area straddles the border, and the 1px line
+         is transparent until hover (border color), while dragging or focused (accent). */
+      .side-handle {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: -3px;
+        z-index: 3;
+        width: 8px;
+        cursor: col-resize;
+        touch-action: none;
+        -webkit-app-region: no-drag;
+        outline: none;
+      }
+      .side-handle::after {
+        content: "";
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 3px;
+        width: 1px;
+        background: transparent;
+      }
+      .side-handle:hover::after {
+        background: var(--line-strong);
+      }
+      .side-handle:focus-visible::after,
+      .side-resizing .side-handle::after {
+        background: var(--accent);
+      }
+      .side-resizing .side-handle::after {
+        background: color-mix(in srgb, var(--accent) 60%, transparent);
+      }
+      /* While dragging: the pointer stays a resize cursor, selection is off, and the video and any
+         iframe ignore pointer events so the drag never stalls on them. */
+      .side-resizing,
+      .side-resizing * {
+        cursor: col-resize !important;
+        user-select: none;
+      }
+      .side-resizing video,
+      .side-resizing iframe {
+        pointer-events: none;
+      }
+
+      /* ---------- Filter bar: one row. Settings live in the Filters popover. ---------- */
+      .filter-bar {
+        display: flex;
+        flex: none;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px 8px;
+        min-height: 44px;
+        padding: 6px 20px;
+        border-bottom: 1px solid var(--line);
+      }
+      .filter-bar .segmented label {
+        height: 28px;
+      }
+      .hidden-count {
+        margin-left: auto;
+        font-size: 12.5px;
+      }
+      .popover-wrap {
+        position: relative;
+      }
+      .popover {
+        position: absolute;
+        top: calc(100% + 6px);
+        right: 0;
+        z-index: 20;
+        display: flex;
+        flex-direction: column;
+        width: min(320px, calc(100vw - 32px));
+        max-height: 360px;
+        padding: 6px;
+        background: var(--surface);
+        border: 1px solid var(--line-strong);
+        border-radius: var(--radius-sm);
+        box-shadow: var(--shadow);
+      }
+      .filters-pop {
+        left: 0;
+        right: auto;
+        width: 300px;
+        max-width: calc(100vw - 32px);
+        max-height: min(560px, calc(100dvh - 140px));
+        padding: 4px 16px;
+        overflow-y: auto;
+        border-radius: var(--radius);
+      }
+      /* Opens upward when there's no room below the button (the stacked layout on short windows) */
+      .filters-pop.up {
+        top: auto;
+        bottom: calc(100% + 6px);
+      }
+      .set {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 12px 0;
+        border-top: 1px solid var(--line);
+      }
+      .set:first-child {
+        border-top: 0;
+      }
+      .set-stack {
+        flex-direction: column;
+        align-items: stretch;
+      }
+      .set-text {
+        flex: 1 1 auto;
+        min-width: 0;
+      }
+      .set-title {
+        display: block;
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .set-hint {
+        margin-top: 2px;
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 1.4;
+      }
+      .set .input {
+        min-width: 0;
+        height: 30px;
+        font-size: 13px;
+      }
+      .set .input.num {
+        flex: none;
+        width: 84px;
+      }
+      .silenced-empty {
+        margin-top: 6px;
+        font-size: 12.5px;
+      }
+      .silenced-list {
+        display: flex;
+        flex-direction: column;
+        max-height: 200px;
+        overflow-y: auto;
+      }
+      .silenced-item {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 6px 8px;
+        border-radius: 6px;
+      }
+      .silenced-item:hover {
+        background: var(--hover);
+      }
+      .silenced-text {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        min-width: 0;
+      }
+      .silenced-name,
+      .silenced-handle {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .silenced-name {
+        font-weight: 600;
+      }
+      .silenced-handle {
+        font-size: 12.5px;
+      }
+
+      /* ---------- Chat feed ---------- */
+      .feed-wrap {
+        position: relative;
+        flex: 1 1 auto;
+        min-height: 0;
+      }
+      .feed {
+        position: absolute;
+        inset: 0;
+        overflow-y: auto;
+        padding: 6px 20px 14px;
+        overscroll-behavior: contain;
+      }
+      .feed-empty {
+        position: absolute;
+        inset: 16px 20px auto;
+        margin: 0;
+        font-size: 13px;
+      }
+      .feed-row {
+        position: relative;
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        padding: 7px 10px;
+        border-radius: var(--radius-sm);
+      }
+      .feed-row:hover {
+        background: var(--hover);
+      }
+      .feed-row .avatar {
+        margin-top: 2px;
+      }
+      .row-body {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+      }
+      .row-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 6px;
+        font-size: 13px;
+      }
+      .row-name {
+        overflow-wrap: anywhere;
+        font-weight: 600;
+      }
+      .row-count {
+        color: var(--muted);
+        font-size: 12px;
+        white-space: nowrap;
+      }
+      .tag {
+        --tag: var(--muted);
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        height: 18px;
+        padding: 0 6px;
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--tag) 14%, transparent);
+        color: var(--tag);
+        font-size: 11px;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .tag.mod {
+        --tag: var(--info);
+      }
+      .tag.friend {
+        --tag: var(--success);
+      }
+      /* Gifter level ("Lv 36"). Level 30 and up is emphasized. */
+      .tag.level {
+        --tag: var(--warning);
+      }
+      .tag.level.high {
+        --tag: var(--accent);
+        font-weight: 700;
+      }
+      .chat-text {
+        max-width: 80ch;
+        font-size: 15px;
+        line-height: 1.4;
+        overflow-wrap: anywhere;
+      }
+      /* Its own class: app.css's settings-row text class is a flex column, which stacked emotes. */
+      .chat-text img {
+        width: 24px;
+        height: 24px;
+        margin: 0 1px;
+        vertical-align: middle;
+        object-fit: contain;
+      }
+      /* Friends and moderators get a faint accent bar, so the people you know stand out */
+      .feed-row.known {
+        box-shadow: inset 2px 0 0 color-mix(in srgb, var(--accent) 40%, transparent);
+      }
+      .sub-line {
+        color: var(--accent);
+        font-weight: 600;
+      }
+      .feed-row.sub,
+      .feed-row.sub:hover {
+        background: var(--accent-soft);
+      }
+      .gift-line {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 2px 6px;
+        font-size: 14px;
+      }
+      .gift-img {
+        flex: none;
+        width: 28px;
+        height: 28px;
+        object-fit: contain;
+      }
+      /* Gifts, in the chat and in the gifts lane. Bigger gifts (100+ coins) get a stronger tint. */
+      .gift {
+        border-left: 3px solid color-mix(in srgb, var(--warning) 45%, transparent);
+        background: color-mix(in srgb, var(--warning) 7%, transparent);
+      }
+      .gift.big {
+        border-left-color: var(--warning);
+        background: color-mix(in srgb, var(--warning) 18%, transparent);
+      }
+      .feed-row.gift {
+        padding-left: 7px;
+      }
+      /* Follows: one muted line, no avatar */
+      .follow-row {
+        align-items: center;
+        padding-top: 3px;
+        padding-bottom: 3px;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .follow-text {
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .follow-name {
+        color: var(--text);
+        font-weight: 600;
+      }
+      .row-silence {
+        flex: none;
+        width: 28px;
+        height: 28px;
+        padding: 0;
+        opacity: 0;
+      }
+      .feed-row:hover .row-silence,
+      .feed-row:focus-within .row-silence {
+        opacity: 1;
+      }
+      .new-pill {
+        position: absolute;
+        bottom: 12px;
+        left: 50%;
+        z-index: 2;
+        height: 30px;
+        padding: 0 12px;
+        transform: translateX(-50%);
+        background: var(--surface);
+        border-radius: 999px;
+        box-shadow: var(--shadow);
+      }
+
+      /* ---------- Preview panel ---------- */
+      .preview {
+        display: flex;
+        flex: none;
+        flex-direction: column;
+        gap: 10px;
+        min-height: 0;
+        padding: 14px 20px 12px;
+        border-bottom: 1px solid var(--line);
+      }
+      .preview-head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 32px;
+      }
+      .preview-title {
+        flex: 1 1 auto;
+        font-weight: 600;
+      }
+      /* At most 55% of the column height, so the gifts lane stays visible below it */
+      .video-frame {
+        position: relative;
+        width: min(100%, calc(55cqh * 9 / 16));
+        aspect-ratio: 9 / 16;
+        margin: 0 auto;
+        overflow: hidden;
+        background: var(--field);
+        border: 1px solid var(--line);
+        border-radius: var(--radius-sm);
+      }
+      .video-frame video {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        background: #000;
+      }
+      .preview-msg {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        padding: 20px;
+        background: var(--field);
+        color: var(--muted);
+        font-size: 13px;
+        text-align: center;
+      }
+      .preview-note {
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      /* ---------- Goal card (top of the side panel, hidden until a goal arrives) ---------- */
+      .goal {
+        flex: none;
+        padding: 14px 20px 12px;
+        border-bottom: 1px solid var(--line);
+      }
+      .goal-title {
+        margin: 0 0 8px;
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
+      .goal-item + .goal-item {
+        margin-top: 10px;
+      }
+      .goal-line {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 13px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+      .goal-img {
+        width: 20px;
+        height: 20px;
+        object-fit: contain;
+      }
+      .goal-bar {
+        height: 6px;
+        margin-top: 6px;
+        border-radius: 999px;
+        background: var(--hover);
+        overflow: hidden;
+      }
+      .goal-bar > span {
+        display: block;
+        height: 100%;
+        border-radius: inherit;
+        background: var(--accent);
+      }
+      .goal-top {
+        margin: 12px 0 0;
+        padding: 0;
+        list-style: none;
+      }
+      .goal-top li {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 6px;
+        font-size: 13px;
+      }
+      .goal-name {
+        flex: 1 1 0;
+        min-width: 0;
+        overflow: hidden;
+        font-weight: 600;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .goal-count {
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+
+      /* ---------- Gifts lane ---------- */
+      .gifts {
+        display: flex;
+        flex: 1 1 0;
+        flex-direction: column;
+        min-height: 0;
+      }
+      .gifts-head {
+        display: flex;
+        flex: none;
+        align-items: center;
+        gap: 8px;
+        padding: 12px 20px 10px;
+      }
+      .gifts-title {
+        flex: 1 1 auto;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      .gifts-total {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--muted);
+        font-size: 13px;
+        white-space: nowrap;
+      }
+      .top {
+        flex: none;
+        padding: 0 20px 12px;
+        border-bottom: 1px solid var(--line);
+      }
+      .top-label {
+        margin-bottom: 8px;
+        font-size: 12px;
+      }
+      .top-list {
+        display: flex;
+        gap: 12px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .top-item {
+        display: flex;
+        flex: 1 1 0;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+      }
+      .top-text {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+      }
+      .top-name {
+        overflow: hidden;
+        font-size: 13px;
+        font-weight: 600;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .top-coins {
+        font-size: 12px;
+        white-space: nowrap;
+      }
+      .gift-list {
+        flex: 1 1 0;
+        min-height: 0;
+        margin: 0;
+        padding: 6px 20px 14px;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        list-style: none;
+      }
+      .lane-gift {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin: 0 -10px 2px;
+        padding: 7px 10px 7px 7px;
+        border-radius: var(--radius-sm);
+      }
+      .lane-gift-img {
+        flex: none;
+        width: 32px;
+        height: 32px;
+        object-fit: contain;
+      }
+      .lane-text {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        min-width: 0;
+      }
+      .lane-name {
+        overflow: hidden;
+        font-weight: 600;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .lane-what {
+        font-size: 12.5px;
+        white-space: nowrap;
+      }
+      .lane-coins {
+        flex: none;
+        font-size: 13px;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .gift-empty {
+        flex: none;
+        margin: 6px 20px 14px;
+        padding: 20px 12px;
+        font-size: 13px;
+      }
+
+      /* Stacked layout: the preview and gifts go above the chat, and scroll together */
+      @media (max-width: 820px) {
+        .live-body {
+          flex-direction: column;
+        }
+        .side {
+          order: -1;
+          container-type: normal;
+          flex: none;
+          width: auto;
+          max-height: 45vh;
+          overflow-y: auto;
+          border-left: 0;
+          border-bottom: 1px solid var(--line);
+        }
+        /* Video on the left, title and note on the right, so the panel stays short */
+        .preview {
+          display: grid;
+          grid-template-columns: auto minmax(0, 1fr);
+          align-items: start;
+          gap: 8px 16px;
+          padding: 12px 20px;
+          border-bottom: 0;
+        }
+        .preview-head {
+          grid-column: 2;
+          grid-row: 1;
+        }
+        .video-frame {
+          grid-column: 1;
+          grid-row: 1 / span 2;
+          width: calc(45vh * 0.55 * 9 / 16);
+          margin: 0;
+        }
+        .preview-note {
+          grid-column: 2;
+          grid-row: 2;
+          align-self: end;
+        }
+        .gifts {
+          flex: none;
+        }
+        .gift-list {
+          flex: none;
+          overflow: visible;
+        }
+        .side-handle {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <section id="onboarding" class="onboarding">
+      <div class="onb-inner">
+        <div class="card onb-card">
+          <div class="brand">tik<span>live</span></div>
+          <h1>Connect your TikTok LIVE</h1>
+          <p class="muted">
+            Enter your TikTok username. tiklive remembers it, so you only do this once. You don't need to be
+            live right now: tiklive waits and connects when you go live.
+          </p>
+          <form id="form" autocomplete="off" novalidate>
+            <label class="affix">
+              <span aria-hidden="true">@</span>
+              <input
+                class="input"
+                id="username"
+                type="text"
+                placeholder="yourusername"
+                autocomplete="off"
+                autocapitalize="off"
+                spellcheck="false"
+                aria-label="TikTok username"
+                aria-describedby="form-hint form-error"
+              />
+            </label>
+            <p id="form-hint" class="hint">You can also paste your profile link.</p>
+            <p id="form-error" class="error-text" role="alert"></p>
+            <button class="btn btn-primary btn-block" type="submit">Continue</button>
+          </form>
+          <div class="onb-actions">
+            <button id="try-demo" class="btn btn-ghost btn-small" type="button">
+              Just looking? Try the demo
+            </button>
+            <button id="cancel" class="btn btn-ghost btn-small" type="button" hidden>Cancel</button>
+          </div>
+          <p class="fine">No TikTok login needed. tiklive only reads your public LIVE.</p>
+        </div>
+        <ol class="steps">
+          <li><span class="num" aria-hidden="true">1</span>Enter your username</li>
+          <li><span class="num" aria-hidden="true">2</span>Add an overlay to OBS</li>
+          <li><span class="num" aria-hidden="true">3</span>Go live on TikTok</li>
+        </ol>
+      </div>
+    </section>
+
+    <div class="app" id="app" hidden>
+      <aside id="sidebar"></aside>
+      <main id="main">
+        <header id="page-header"></header>
+        <div class="page dash" id="page">
+          <h1 class="sr-only">Dashboard</h1>
+
+          <div id="demo-notice" class="notice" hidden>
+            <span>You're watching demo events.</span>
+            <a id="demo-set" class="btn btn-small" href="/settings.html">Set your username</a>
+          </div>
+
+          <section class="room" aria-label="Room">
+            <span id="status-avatar"></span>
+            <div class="who">
+              <span class="who-name" id="owner-name"></span>
+              <span class="who-handle muted" id="owner-handle"></span>
+            </div>
+            <span id="status-pill"></span>
+            <p id="status-line" class="room-status">Starting…</p>
+            <dl class="room-stats" id="room-stats" aria-label="Room totals"></dl>
+          </section>
+
+          <div class="live-body" id="live-body">
+            <section class="chat-col" aria-label="Chat">
+              <div class="filter-bar" id="filter-bar">
+                <div class="segmented" role="radiogroup" aria-label="Who can appear">
+                  <label><input type="radio" name="who" value="everyone" /> Everyone</label>
+                  <label><input type="radio" name="who" value="followers" /> Followers</label>
+                  <label><input type="radio" name="who" value="friends" /> Friends</label>
+                </div>
+                <div class="popover-wrap" id="filters-wrap">
+                  <button
+                    class="btn btn-ghost btn-small"
+                    id="filters-btn"
+                    type="button"
+                    aria-haspopup="dialog"
+                    aria-expanded="false"
+                    aria-controls="filters-pop"
+                  ></button>
+                  <div class="popover filters-pop" id="filters-pop" role="dialog" aria-label="Filters" hidden>
+                    <div class="set">
+                      <div class="set-text">
+                        <label class="set-title" for="min-followers">Min. followers</label>
+                        <p class="set-hint">
+                          Hides strangers with fewer followers. Followers and friends always show.
+                        </p>
+                      </div>
+                      <input
+                        class="input num"
+                        id="min-followers"
+                        type="number"
+                        min="0"
+                        step="1"
+                        inputmode="numeric"
+                      />
+                    </div>
+                    <div class="set set-stack">
+                      <div class="set-text">
+                        <label class="set-title" for="hide-words">Hide words</label>
+                        <p class="set-hint">Comma separated.</p>
+                      </div>
+                      <input
+                        class="input"
+                        id="hide-words"
+                        type="text"
+                        placeholder="spam, promo"
+                        autocomplete="off"
+                        spellcheck="false"
+                      />
+                    </div>
+                    <div class="set">
+                      <div class="set-text">
+                        <span class="set-title" id="gifts-label">Gifts in chat</span>
+                        <p class="set-hint">Gifts always show in the Gifts lane.</p>
+                      </div>
+                      <button
+                        class="switch"
+                        id="gifts"
+                        type="button"
+                        role="switch"
+                        aria-checked="true"
+                        aria-labelledby="gifts-label"
+                      ></button>
+                    </div>
+                    <div class="set">
+                      <div class="set-text">
+                        <span class="set-title" id="follows-label">Follows</span>
+                        <p class="set-hint">Show new follows in chat.</p>
+                      </div>
+                      <button
+                        class="switch"
+                        id="follows"
+                        type="button"
+                        role="switch"
+                        aria-checked="false"
+                        aria-labelledby="follows-label"
+                      ></button>
+                    </div>
+                    <div class="set set-stack">
+                      <span class="set-title" id="silenced-title">Silenced people (0)</span>
+                      <p class="hint silenced-empty" id="silenced-empty">
+                        No one is silenced. Use the eye icon on a message to hide someone in this view.
+                      </p>
+                      <div class="silenced-list" id="silenced-list"></div>
+                    </div>
+                  </div>
+                </div>
+                <button
+                  class="btn btn-ghost btn-small hidden-count"
+                  id="hidden-count"
+                  type="button"
+                  aria-haspopup="dialog"
+                  aria-expanded="false"
+                  aria-controls="filters-pop"
+                >
+                  0 hidden
+                </button>
+              </div>
+
+              <div class="feed-wrap">
+                <div class="feed" id="feed" role="log" aria-live="off" aria-label="Chat" tabindex="0"></div>
+                <p class="empty feed-empty" id="feed-empty">Waiting for chat…</p>
+                <button class="btn new-pill" id="new-pill" type="button" hidden></button>
+              </div>
+            </section>
+
+            <aside class="side" id="side-panel" aria-label="Preview and gifts">
+              <div
+                class="side-handle"
+                id="side-handle"
+                role="separator"
+                aria-orientation="vertical"
+                aria-label="Resize side panel"
+                aria-controls="side-panel"
+                tabindex="0"
+                aria-valuemin="280"
+                aria-valuemax="640"
+                aria-valuenow="340"
+              ></div>
+              <section class="goal" id="goal" aria-label="Goal" hidden>
+                <p class="goal-title" id="goal-title"></p>
+                <div id="goal-items"></div>
+                <ol class="goal-top" id="goal-top" aria-label="Top contributors"></ol>
+              </section>
+              <section class="preview" id="preview" aria-label="Preview" hidden>
+                <div class="preview-head">
+                  <span class="preview-title">Preview</span>
+                  <span
+                    class="dot"
+                    id="live-dot"
+                    data-state="live"
+                    role="img"
+                    aria-label="Live"
+                    hidden
+                  ></span>
+                  <button class="btn btn-ghost icon-btn" id="mute" type="button"></button>
+                  <button
+                    class="btn btn-ghost icon-btn"
+                    id="close-preview"
+                    type="button"
+                    aria-label="Close preview"
+                  ></button>
+                </div>
+                <div class="video-frame">
+                  <video id="video" playsinline autoplay muted></video>
+                  <div class="preview-msg" id="preview-msg" hidden></div>
+                </div>
+                <p class="preview-note">A few seconds behind your live. Viewers see the same delay.</p>
+              </section>
+
+              <section class="gifts" aria-labelledby="gifts-title">
+                <div class="gifts-head">
+                  <h2 class="gifts-title" id="gifts-title">Gifts</h2>
+                  <span class="gifts-total">
+                    <span id="gifts-icon" aria-hidden="true"></span>
+                    <span id="gifts-total">0 coins</span>
+                  </span>
+                </div>
+                <div class="top" id="top" hidden>
+                  <p class="top-label muted">Top gifters</p>
+                  <ol class="top-list" id="top-list"></ol>
+                </div>
+                <ol class="gift-list" id="gift-list" aria-label="Recent gifts"></ol>
+                <p class="empty gift-empty" id="gift-empty">No gifts yet.</p>
+              </section>
+            </aside>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <script type="module">
+      import { TikLive } from "/tiklive.js";
+      import {
+        mountShell,
+        getUsername,
+        saveUsername,
+        onUsernameChange,
+        normalizeUsername,
+        USERNAME,
+        INVALID_USERNAME,
+        onStatus,
+        pill,
+        avatar,
+        profileLink,
+        img,
+        icon,
+        el,
+        api,
+        toast,
+        token,
+        withToken,
+        safeUrl,
+        debounce,
+      } from "/app/shell.js";
+
+      const $ = (id) => document.getElementById(id);
+      const num = (x) => Number(x) || 0;
+      const params = new URLSearchParams(location.search);
+      const BUFFER_MAX = 500;
+      const DOM_MAX = 300;
+      const GIFTS_MAX = 50;
+      const BIG_GIFT = 100; // coins. Bigger gifts get a stronger highlight.
+      const FEED_TYPES = new Set(["chat", "gift", "subscribe", "follow"]);
+      const KEYS = {
+        filters: "tiklive.stream.filters",
+        preview: "tiklive.stream.preview",
+        previewMuted: "tiklive.stream.previewMuted",
+        silenced: "tiklive.stream.silenced",
+      };
+      const compact = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 });
+      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+      const ROOM_STATS = [
+        ["Viewers", "viewers"],
+        ["Likes", "likes"],
+        ["Coins", "diamonds"],
+        ["Follows", "follows"],
+      ];
+      const TESTS = [
+        ["Chat message", "chat"],
+        ["Gift (5× Rose)", "gift"],
+        ["Follow", "follow"],
+        ["Share", "share"],
+        ["Subscribe", "subscribe"],
+        ["Likes", "like"],
+      ];
+      const testUser = {
+        userId: "0",
+        uniqueId: "test_user",
+        nickname: "Test User",
+        profilePictureUrl: "https://api.dicebear.com/9.x/thumbs/svg?seed=test",
+      };
+      // Bodies per events.ts. `timestamp` and `user` are added to every event on send.
+      const sample = {
+        chat: { comment: "This is a test message!", emotes: [] },
+        gift: {
+          giftId: 5655,
+          giftName: "Rose",
+          giftImageUrl:
+            "https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.webp",
+          diamondCount: 1,
+          repeatCount: 5,
+          streaking: false,
+          totalDiamonds: 5,
+          groupId: "0",
+        },
+        follow: {},
+        share: {},
+        subscribe: { subMonth: 1 },
+        like: { likeCount: 10, totalLikeCount: 10 },
+      };
+      const coins = (n) => `${n.toLocaleString()} ${n === 1 ? "coin" : "coins"}`;
+      const statText = (n) => (n >= 10000 ? compact.format(n) : n.toLocaleString());
+
+      // ---- Saved preferences (falls back to memory when localStorage is unavailable) ----
+
+      const memory = new Map();
+      function readPref(key) {
+        try {
+          return localStorage.getItem(key);
+        } catch {
+          return memory.get(key) ?? null;
+        }
+      }
+      function writePref(key, value) {
+        try {
+          localStorage.setItem(key, value);
+        } catch {
+          memory.set(key, value);
+        }
+      }
+      function readJson(key, fallback) {
+        try {
+          return JSON.parse(readPref(key) ?? "null") ?? fallback;
+        } catch {
+          return fallback;
+        }
+      }
+      function clearPref(key) {
+        try {
+          localStorage.removeItem(key);
+        } catch {
+          memory.delete(key);
+        }
+      }
+      const writeJson = (key, value) => writePref(key, JSON.stringify(value));
+
+      // ---- State ----
+
+      let activeName = ""; // the streamer the dashboard shows, or "" on onboarding
+      // Viewer points for the streamer on screen, by user id. Loaded with the leaderboard every 15 s,
+      // not per message: a chat row shows the viewer's points when they are among the top 200.
+      const pointsByUser = new Map();
+      const pointsText = (points) => `· ${compact.format(points)} pts`;
+      async function refreshPoints() {
+        const name = activeName;
+        if (!name) return;
+        try {
+          const board = await api(`/api/sessions/${encodeURIComponent(name)}/points?limit=200`);
+          if (name !== activeName) return;
+          pointsByUser.clear();
+          for (const viewer of board.viewers) pointsByUser.set(viewer.userId, viewer.points);
+          for (const node of document.querySelectorAll("[data-points-user]")) {
+            const points = pointsByUser.get(node.dataset.pointsUser);
+            node.hidden = points === undefined;
+            node.textContent = points === undefined ? "" : pointsText(points);
+          }
+        } catch {
+          // Keep the points we have. The next refresh tries again.
+        }
+      }
+      let live = null; // the current events connection
+      let lastStatus = null;
+      let buffer = []; // { id, event } for chat, gift, subscribe and follow events
+      let nextId = 1;
+      let pending = 0; // messages that arrived while scrolled up
+      let giftLog = []; // finished gifts, newest first
+      let goal; // the latest goal event this session, if any
+      let topViewers = []; // from the most recent viewers event
+      let previewOpen = readJson(KEYS.preview, false);
+      let previewMuted = readJson(KEYS.previewMuted, true);
+      let session = null; // the preview's HLS session: { url, hls, failed, ready }
+
+      function normalizeFilters(raw) {
+        const f = raw && typeof raw === "object" ? raw : {};
+        return {
+          who: ["everyone", "followers", "friends"].includes(f.who) ? f.who : "everyone",
+          minFollowers:
+            Number.isFinite(f.minFollowers) && f.minFollowers > 0 ? Math.floor(f.minFollowers) : 0,
+          hideWords: typeof f.hideWords === "string" ? f.hideWords : "",
+          gifts: typeof f.gifts === "boolean" ? f.gifts : true,
+          follows: typeof f.follows === "boolean" ? f.follows : false,
+        };
+      }
+      const filters = normalizeFilters(readJson(KEYS.filters, null));
+      const saveFilters = () => writeJson(KEYS.filters, filters);
+
+      // Silenced people are kept per view. A user with no real ID (empty or "0") matches by @handle.
+      const hasId = (id) => typeof id === "string" && id !== "" && id !== "0";
+      function sameUser(a, b) {
+        if (hasId(a.userId) && hasId(b.userId)) return a.userId === b.userId;
+        return a.uniqueId !== "" && a.uniqueId.toLowerCase() === b.uniqueId.toLowerCase();
+      }
+      function readSilenced() {
+        const list = readJson(KEYS.silenced, []);
+        if (!Array.isArray(list)) return [];
+        return list
+          .filter((s) => s && typeof s === "object" && typeof s.uniqueId === "string")
+          .map((s) => ({
+            userId: typeof s.userId === "string" ? s.userId : "",
+            uniqueId: s.uniqueId,
+            nickname: typeof s.nickname === "string" ? s.nickname : "",
+            profilePictureUrl: typeof s.profilePictureUrl === "string" ? s.profilePictureUrl : "",
+          }));
+      }
+      let silenced = readSilenced();
+      const isSilenced = (user) => silenced.some((s) => sameUser(s, user));
+      const isSelf = (user) => user.uniqueId.toLowerCase() === activeName;
+      const isMod = (user) => user.isModerator === true;
+      const isKnown = (user) => isMod(user) || user.followStatus === "friend";
+      const followsStreamer = (user) =>
+        user.followStatus === "follower" || user.followStatus === "friend" || user.isFollower === true;
+
+      function parseWords(text) {
+        return text
+          .split(",")
+          .map((w) => w.trim().toLowerCase())
+          .filter(Boolean);
+      }
+
+      // Whether a feed event is shown. Silenced people are always hidden. Moderators and the streamer
+      // are always shown, whatever the filters say. Subscriptions are always shown.
+      function passes({ type, user, comment }, words) {
+        if (isSilenced(user)) return false;
+        if (isMod(user) || isSelf(user)) return true;
+        if (type === "subscribe") return true;
+        if (type === "gift" && !filters.gifts) return false;
+        if (type === "follow" && !filters.follows) return false;
+        if (filters.who === "followers" && !followsStreamer(user)) return false;
+        if (filters.who === "friends" && user.followStatus !== "friend") return false;
+        // Strangers only: followers and friends are never hidden by the follower minimum.
+        if (
+          filters.minFollowers > 0 &&
+          !followsStreamer(user) &&
+          typeof user.followerCount === "number" &&
+          user.followerCount < filters.minFollowers
+        ) {
+          return false;
+        }
+        if (type === "chat" && words.length > 0) {
+          const text = comment.toLowerCase();
+          if (words.some((w) => text.includes(w))) return false;
+        }
+        return true;
+      }
+
+      // ---- Header actions ----
+
+      const previewToggle = el(
+        "button",
+        {
+          type: "button",
+          class: "btn btn-ghost icon-btn",
+          "aria-label": "Preview",
+          title: "Preview",
+          "aria-pressed": String(previewOpen),
+        },
+        icon("video", 18),
+      );
+
+      // ---- Test events menu (header) ----
+
+      const trigger = el(
+        "button",
+        {
+          type: "button",
+          class: "btn btn-small",
+          "aria-haspopup": "menu",
+          "aria-expanded": "false",
+          "aria-controls": "test-menu",
+          disabled: true,
+        },
+        icon("actions", 15),
+        "Send test event",
+      );
+      const menuItems = TESTS.map(([label, type]) => {
+        const item = el("button", { type: "button", role: "menuitem", class: "menu-item" }, label);
+        item.addEventListener("click", () => {
+          closeMenu(true);
+          simulate(type);
+        });
+        return item;
+      });
+      const menu = el(
+        "div",
+        { id: "test-menu", class: "menu", role: "menu", "aria-label": "Test events", hidden: true },
+        ...menuItems,
+      );
+      const menuWrap = el("div", { class: "menu-wrap" }, trigger, menu);
+      mountShell({
+        page: "dashboard",
+        crumbs: ["Dashboard"],
+        actions: [menuWrap, previewToggle],
+      });
+
+      function openMenu(focusFirst) {
+        menu.hidden = false;
+        trigger.setAttribute("aria-expanded", "true");
+        if (focusFirst) menuItems[0].focus();
+      }
+
+      function closeMenu(refocus) {
+        if (menu.hidden) return;
+        menu.hidden = true;
+        trigger.setAttribute("aria-expanded", "false");
+        if (refocus) trigger.focus();
+      }
+
+      trigger.addEventListener("click", () => (menu.hidden ? openMenu(true) : closeMenu(false)));
+      trigger.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowDown") {
+          e.preventDefault();
+          openMenu(true);
+        }
+      });
+      menu.addEventListener("keydown", (e) => {
+        const i = menuItems.indexOf(document.activeElement);
+        const last = menuItems.length - 1;
+        if (e.key === "Escape") {
+          e.preventDefault();
+          closeMenu(true);
+        } else if (e.key === "ArrowDown") {
+          e.preventDefault();
+          menuItems[i >= last ? 0 : i + 1].focus();
+        } else if (e.key === "ArrowUp") {
+          e.preventDefault();
+          menuItems[i <= 0 ? last : i - 1].focus();
+        } else if (e.key === "Home") {
+          e.preventDefault();
+          menuItems[0].focus();
+        } else if (e.key === "End") {
+          e.preventDefault();
+          menuItems[last].focus();
+        } else if (e.key === "Tab") {
+          closeMenu(false);
+        }
+      });
+      menuWrap.addEventListener("focusout", (e) => {
+        if (!menuWrap.contains(e.relatedTarget)) closeMenu(false);
+      });
+      document.addEventListener("pointerdown", (e) => {
+        if (!menuWrap.contains(e.target)) closeMenu(false);
+      });
+
+      async function simulate(type) {
+        const name = activeName;
+        if (!name) return;
+        try {
+          await api(`/api/sessions/${encodeURIComponent(name)}/simulate`, {
+            method: "POST",
+            json: { ...sample[type], type, user: testUser, timestamp: Date.now() },
+          });
+        } catch (err) {
+          toast(`Test event failed: ${err.message}`, { error: true });
+        }
+      }
+
+      // ---- Views ----
+
+      function showView(view) {
+        $("onboarding").hidden = view !== "onboarding";
+        $("app").hidden = view !== "dashboard";
+      }
+
+      function openOnboarding(prefill = activeName !== "demo" ? activeName : "", error = "") {
+        const input = $("username");
+        input.value = prefill;
+        $("form-error").textContent = error;
+        if (error) input.setAttribute("aria-invalid", "true");
+        else input.removeAttribute("aria-invalid");
+        $("cancel").hidden = !activeName;
+        showView("onboarding");
+        input.focus();
+      }
+
+      function enterDashboard(name) {
+        if (name !== activeName) connect(name);
+        showView("dashboard");
+        syncPreview();
+      }
+
+      function submitOnboarding(e) {
+        e.preventDefault();
+        const input = $("username");
+        const name = normalizeUsername(input.value);
+        if (!USERNAME.test(name)) {
+          $("form-error").textContent = INVALID_USERNAME;
+          input.setAttribute("aria-invalid", "true");
+          input.focus();
+          return;
+        }
+        input.removeAttribute("aria-invalid");
+        $("form-error").textContent = "";
+        if (name === "demo") {
+          startDemo();
+          return;
+        }
+        // Saving fires onUsernameChange, which opens the dashboard.
+        saveUsername(name);
+      }
+
+      // The demo is never saved. ?username=demo makes the shell's status socket follow it too,
+      // so the page reloads with it set.
+      function startDemo() {
+        const url = new URL(location.href);
+        url.searchParams.set("username", "demo");
+        location.replace(url);
+      }
+
+      // ---- Events connection ----
+
+      function connect(name) {
+        live?.close();
+        const client = new TikLive({ username: name, token, replay: true });
+        // Anything from a connection that has since been replaced is ignored.
+        const mine =
+          (handler) =>
+          (...args) => {
+            if (client === live) handler(...args);
+          };
+        live = client;
+        activeName = name;
+        pointsByUser.clear();
+        refreshPoints();
+        buffer = [];
+        pending = 0;
+        giftLog = [];
+        topViewers = [];
+        goal = undefined;
+        $("feed").replaceChildren();
+        updatePill();
+        renderGifts();
+        renderTop();
+        renderGoal();
+        updateCounts();
+        client.on("*", mine(addEvent));
+        client.on(
+          "error",
+          mine((e) => toast(e.message, { error: true })),
+        );
+        trigger.disabled = false;
+        $("demo-notice").hidden = name !== "demo";
+        $("demo-set").href = withToken("/settings.html");
+      }
+
+      // ---- Chat feed ----
+
+      const feed = $("feed");
+      const newPill = $("new-pill");
+      function setPreview(open) {
+        previewOpen = open;
+        $("preview").hidden = !open;
+        previewToggle.setAttribute("aria-pressed", String(open));
+        writeJson(KEYS.preview, open);
+        syncPreview();
+      }
+
+      previewToggle.addEventListener("click", () => setPreview(!previewOpen));
+
+      const filtersWrap = $("filters-wrap");
+      const filtersBtn = $("filters-btn");
+      const filtersPop = $("filters-pop");
+      const hiddenBtn = $("hidden-count");
+      const silencedList = $("silenced-list");
+
+      // Writes the saved filters into the controls. Called at startup.
+      function syncFilterControls() {
+        for (const radio of document.querySelectorAll('input[name="who"]')) {
+          radio.checked = radio.value === filters.who;
+        }
+        $("min-followers").value = String(filters.minFollowers);
+        $("hide-words").value = filters.hideWords;
+        $("gifts").setAttribute("aria-checked", String(filters.gifts));
+        $("follows").setAttribute("aria-checked", String(filters.follows));
+      }
+
+      // Shows how many filters differ from the defaults, as a badge on the Filters button.
+      function updateFilterBadge() {
+        const active = [
+          filters.who !== "everyone",
+          filters.minFollowers > 0,
+          filters.hideWords.trim() !== "",
+          !filters.gifts,
+          filters.follows,
+          silenced.length > 0,
+        ].filter(Boolean).length;
+        filtersBtn.replaceChildren(
+          icon("filters", 14),
+          "Filters",
+          ...(active > 0 ? [el("span", { class: "badge badge-accent" }, String(active))] : []),
+        );
+      }
+
+      // A saved filter changed: store it, then redraw the feed.
+      function changeFilters() {
+        saveFilters();
+        updateFilterBadge();
+        render();
+      }
+
+      for (const radio of document.querySelectorAll('input[name="who"]')) {
+        radio.addEventListener("change", () => {
+          if (!radio.checked) return;
+          filters.who = radio.value;
+          changeFilters();
+        });
+      }
+
+      const applyMinFollowers = debounce(() => {
+        const n = Math.floor(Number($("min-followers").value));
+        filters.minFollowers = Number.isFinite(n) && n > 0 ? n : 0;
+        changeFilters();
+      }, 250);
+      $("min-followers").addEventListener("input", applyMinFollowers);
+
+      const applyWords = debounce(() => {
+        filters.hideWords = $("hide-words").value;
+        changeFilters();
+      }, 250);
+      $("hide-words").addEventListener("input", applyWords);
+
+      $("gifts").addEventListener("click", () => {
+        filters.gifts = !filters.gifts;
+        $("gifts").setAttribute("aria-checked", String(filters.gifts));
+        changeFilters();
+      });
+
+      $("follows").addEventListener("click", () => {
+        filters.follows = !filters.follows;
+        $("follows").setAttribute("aria-checked", String(filters.follows));
+        changeFilters();
+      });
+
+      // The Filters popover opens from the Filters button or from the hidden count.
+      function setFiltersOpen(open, focusFirst = false) {
+        filtersPop.hidden = !open;
+        filtersBtn.setAttribute("aria-expanded", String(open));
+        hiddenBtn.setAttribute("aria-expanded", String(open));
+        if (open) {
+          filtersPop.classList.toggle(
+            "up",
+            filtersBtn.getBoundingClientRect().bottom + 6 + filtersPop.offsetHeight > innerHeight - 12,
+          );
+          if (focusFirst) $("min-followers").focus();
+        }
+      }
+      function closeFilters(refocus) {
+        if (filtersPop.hidden) return;
+        setFiltersOpen(false);
+        if (refocus) filtersBtn.focus();
+      }
+      const toggleFilters = () => setFiltersOpen(filtersPop.hidden, true);
+      filtersBtn.addEventListener("click", toggleFilters);
+      hiddenBtn.addEventListener("click", toggleFilters);
+      const outsidePopover = (target) => !filtersWrap.contains(target) && !hiddenBtn.contains(target);
+      document.addEventListener("pointerdown", (e) => {
+        if (outsidePopover(e.target)) closeFilters(false);
+      });
+      document.addEventListener("focusin", (e) => {
+        if (outsidePopover(e.target)) closeFilters(false);
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") closeFilters(true);
+      });
+
+      function renderSilenced() {
+        $("silenced-title").textContent = `Silenced people (${silenced.length})`;
+        silencedList.replaceChildren(
+          ...silenced.map((s) => {
+            const name = s.nickname || s.uniqueId;
+            const unsilence = el(
+              "button",
+              {
+                type: "button",
+                class: "btn btn-small",
+                "aria-label": `Unsilence @${s.uniqueId}`,
+              },
+              "Unsilence",
+            );
+            unsilence.addEventListener("click", () => {
+              silenced = silenced.filter((x) => x !== s);
+              writeJson(KEYS.silenced, silenced);
+              renderSilenced();
+              refresh();
+            });
+            return el(
+              "div",
+              { class: "silenced-item" },
+              avatar(s.profilePictureUrl, name, "sm"),
+              el(
+                "div",
+                { class: "silenced-text" },
+                el("span", { class: "silenced-name" }, name),
+                el("span", { class: "muted silenced-handle" }, `@${s.uniqueId}`),
+              ),
+              unsilence,
+            );
+          }),
+        );
+        $("silenced-empty").hidden = silenced.length > 0;
+        updateFilterBadge();
+      }
+
+      function silenceUser(user) {
+        if (isSilenced(user)) return;
+        silenced = [
+          ...silenced,
+          {
+            userId: user.userId,
+            uniqueId: user.uniqueId,
+            nickname: user.nickname,
+            profilePictureUrl: user.profilePictureUrl,
+          },
+        ];
+        writeJson(KEYS.silenced, silenced);
+        renderSilenced();
+        refresh();
+        toast(`Silenced @${user.uniqueId}. Only hidden here, not on TikTok.`);
+      }
+
+      const atBottom = () => feed.scrollHeight - feed.scrollTop - feed.clientHeight < 40;
+
+      function updatePill() {
+        newPill.hidden = pending === 0;
+        newPill.replaceChildren(icon("arrowDown", 14), `${pending} new message${pending === 1 ? "" : "s"}`);
+      }
+
+      newPill.addEventListener("click", () => {
+        feed.scrollTo({ top: feed.scrollHeight, behavior: reduceMotion.matches ? "auto" : "smooth" });
+        pending = 0;
+        updatePill();
+      });
+      feed.addEventListener(
+        "scroll",
+        () => {
+          if (atBottom() && pending !== 0) {
+            pending = 0;
+            updatePill();
+          }
+        },
+        { passive: true },
+      );
+
+      function silenceButton(user) {
+        const button = el(
+          "button",
+          {
+            type: "button",
+            class: "btn btn-ghost row-silence",
+            "aria-label": `Silence @${user.uniqueId} in this view`,
+            title: "Silence in this view",
+          },
+          icon("silence", 16),
+        );
+        button.addEventListener("click", () => silenceUser(user));
+        return button;
+      }
+
+      function gift(e) {
+        const total = num(e.totalDiamonds);
+        return el(
+          "div",
+          { class: "gift-line" },
+          img(e.giftImageUrl, { class: "gift-img", alt: "", width: 28, height: 28 }),
+          el("span", {}, `sent ${e.giftName} ×${e.repeatCount}`),
+          el("span", { class: "muted" }, `· ${coins(total)}`),
+        );
+      }
+
+      function followRow({ user }) {
+        const name = user.nickname || user.uniqueId;
+        return el(
+          "div",
+          { class: "feed-row follow-row" },
+          el(
+            "span",
+            { class: "follow-text" },
+            profileLink(user.uniqueId, { class: "follow-name" }, name),
+            " followed you",
+          ),
+          silenceButton(user),
+        );
+      }
+
+      function rowFor({ event: e }) {
+        if (e.type === "follow") return followRow(e);
+        const u = e.user;
+        const name = u.nickname || u.uniqueId;
+        const badges = [];
+        if (isMod(u)) badges.push(el("span", { class: "tag mod" }, icon("mod", 12), "Moderator"));
+        if (u.followStatus === "friend") {
+          badges.push(el("span", { class: "tag friend" }, icon("friend", 12), "Friend"));
+        } else if (followsStreamer(u)) {
+          badges.push(el("span", { class: "tag follower" }, "Follower"));
+        }
+        if (typeof u.gifterLevel === "number") {
+          const high = u.gifterLevel >= 30;
+          badges.push(
+            el(
+              "span",
+              { class: high ? "tag level high" : "tag level", title: "Gifter level" },
+              `Lv ${u.gifterLevel}`,
+            ),
+          );
+        }
+
+        let body;
+        if (e.type === "gift") {
+          body = gift(e);
+        } else if (e.type === "subscribe") {
+          body = el("div", { class: "sub-line" }, `subscribed · month ${num(e.subMonth)}`);
+        } else {
+          body = el(
+            "div",
+            { class: "chat-text" },
+            e.comment,
+            ...(e.emotes ?? []).map((m) => img(m.imageUrl, { alt: "" })),
+          );
+        }
+        const tags = [
+          e.type === "gift" && "gift",
+          e.type === "gift" && num(e.totalDiamonds) >= BIG_GIFT && "big",
+          e.type === "subscribe" && "sub",
+          isKnown(u) && "known",
+        ].filter(Boolean);
+        return el(
+          "div",
+          { class: ["feed-row", ...tags].join(" ") },
+          avatar(u.profilePictureUrl, name, "sm"),
+          el(
+            "div",
+            { class: "row-body" },
+            el(
+              "div",
+              { class: "row-head" },
+              profileLink(u.uniqueId, { class: "row-name" }, name),
+              ...badges,
+              typeof u.followerCount === "number"
+                ? el("span", { class: "row-count" }, `${compact.format(u.followerCount)} followers`)
+                : null,
+              el(
+                "span",
+                {
+                  class: "row-count",
+                  "data-points-user": u.userId,
+                  hidden: !pointsByUser.has(u.userId),
+                },
+                pointsByUser.has(u.userId) ? pointsText(pointsByUser.get(u.userId)) : "",
+              ),
+            ),
+            body,
+          ),
+          silenceButton(u),
+        );
+      }
+
+      // Counts the buffer, sets the hidden count and the empty message. Returns the shown count.
+      function updateCounts() {
+        const words = parseWords(filters.hideWords);
+        let shown = 0;
+        for (const entry of buffer) if (passes(entry.event, words)) shown += 1;
+        $("hidden-count").textContent = `${buffer.length - shown} hidden`;
+        $("feed-empty").hidden = shown > 0;
+        $("feed-empty").textContent =
+          buffer.length === 0 ? "Waiting for chat…" : "Everything here is hidden by your filters.";
+        return shown;
+      }
+
+      // Rebuilds the feed from the buffer. Used when a filter, a silence or a deletion changes it.
+      function render() {
+        const words = parseWords(filters.hideWords);
+        const stick = atBottom();
+        feed.replaceChildren(
+          ...buffer
+            .filter((entry) => passes(entry.event, words))
+            .slice(-DOM_MAX)
+            .map(rowFor),
+        );
+        if (stick) {
+          feed.scrollTop = feed.scrollHeight;
+          pending = 0;
+        }
+        updatePill();
+        updateCounts();
+      }
+
+      // ---- Gifts lane and top gifters (these ignore the feed filters, but not silencing) ----
+
+      function giftItem(e) {
+        const u = e.user;
+        const total = num(e.totalDiamonds);
+        return el(
+          "li",
+          { class: total >= BIG_GIFT ? "lane-gift gift big" : "lane-gift gift" },
+          img(e.giftImageUrl, { class: "lane-gift-img", alt: "", width: 32, height: 32 }) ??
+            el("span", { class: "lane-gift-img", "aria-hidden": "true" }),
+          el(
+            "div",
+            { class: "lane-text" },
+            profileLink(u.uniqueId, { class: "lane-name" }, u.nickname || u.uniqueId),
+            el("span", { class: "lane-what muted" }, `${e.giftName ?? ""} ×${num(e.repeatCount)}`),
+          ),
+          el("span", { class: "lane-coins tabular" }, coins(total)),
+        );
+      }
+
+      function renderGifts() {
+        const shown = giftLog.filter((e) => !isSilenced(e.user));
+        $("gift-list").replaceChildren(...shown.map(giftItem));
+        // The list grows to fill the column, so hide it when empty to keep the message at the top.
+        $("gift-list").hidden = shown.length === 0;
+        $("gift-empty").hidden = shown.length > 0;
+      }
+
+      function renderTop() {
+        const top = topViewers
+          .filter((t) => t?.user && !isSilenced(t.user))
+          .sort((a, b) => num(a.rank) - num(b.rank))
+          .slice(0, 3);
+        $("top").hidden = top.length === 0;
+        $("top-list").replaceChildren(
+          ...top.map(({ user, coinCount }) => {
+            const name = user.nickname || user.uniqueId;
+            return el(
+              "li",
+              { class: "top-item" },
+              avatar(user.profilePictureUrl, name, "sm"),
+              el(
+                "div",
+                { class: "top-text" },
+                profileLink(user.uniqueId, { class: "top-name" }, name),
+                el("span", { class: "top-coins muted tabular" }, coins(num(coinCount))),
+              ),
+            );
+          }),
+        );
+      }
+
+      // The goal card shows the latest goal event. Hidden until one arrives.
+      function renderGoal() {
+        $("goal").hidden = !goal;
+        if (!goal) return;
+        $("goal-title").textContent = goal.description || "Goal";
+        $("goal-items").replaceChildren(...goal.goals.map(goalItem));
+        const top = goal.contributors
+          .filter((c) => c?.user && !isSilenced(c.user))
+          .sort((a, b) => num(b.count) - num(a.count))
+          .slice(0, 3);
+        $("goal-top").hidden = top.length === 0;
+        $("goal-top").replaceChildren(
+          ...top.map(({ user, count }) => {
+            const name = user.nickname || "Viewer";
+            return el(
+              "li",
+              {},
+              avatar(user.profilePictureUrl, name, "sm"),
+              el("span", { class: "goal-name" }, name),
+              el("span", { class: "goal-count muted" }, num(count).toLocaleString()),
+            );
+          }),
+        );
+      }
+
+      function goalItem(item) {
+        const progress = num(item.progress);
+        const target = Math.max(1, num(item.target));
+        const label = item.kind === "gift" && item.giftName ? ` ${item.giftName}` : "";
+        const bar = el("span");
+        bar.style.width = `${Math.min(100, (progress / target) * 100)}%`;
+        return el(
+          "div",
+          { class: "goal-item" },
+          el(
+            "div",
+            { class: "goal-line" },
+            item.kind === "gift"
+              ? img(item.giftImageUrl, { class: "goal-img", alt: "", width: 20, height: 20 })
+              : null,
+            el("span", {}, `${progress.toLocaleString()} / ${target.toLocaleString()}${label}`),
+          ),
+          el(
+            "div",
+            {
+              class: "goal-bar",
+              role: "progressbar",
+              "aria-label": item.giftName || "Goal progress",
+              "aria-valuemin": 0,
+              "aria-valuemax": target,
+              "aria-valuenow": Math.min(progress, target),
+            },
+            bar,
+          ),
+        );
+      }
+
+      // Redraws everything that depends on the filters or the silenced list.
+      function refresh() {
+        render();
+        renderGifts();
+        renderTop();
+        renderGoal();
+      }
+
+      function removeMessages(msgIds) {
+        const gone = new Set(msgIds ?? []);
+        const before = buffer.length;
+        buffer = buffer.filter(
+          (entry) => !(entry.event.type === "chat" && gone.has(entry.event.msgId ?? "")),
+        );
+        if (buffer.length !== before) render();
+      }
+
+      function addEvent(event) {
+        if (event.type === "chatDelete") {
+          removeMessages(event.msgIds);
+          return;
+        }
+        if (event.type === "viewers") {
+          topViewers = Array.isArray(event.topViewers) ? event.topViewers : [];
+          renderTop();
+          return;
+        }
+        if (event.type === "goal") {
+          goal = event;
+          renderGoal();
+          return;
+        }
+        // Gifts stream while a combo runs. Only the final one (streaking: false) is shown.
+        if (event.type === "gift" && event.streaking) return;
+        if (event.type === "gift") {
+          giftLog.unshift(event);
+          if (giftLog.length > GIFTS_MAX) giftLog.pop();
+          renderGifts();
+        }
+        if (!FEED_TYPES.has(event.type)) return;
+
+        const entry = { id: nextId++, event };
+        buffer.push(entry);
+        if (buffer.length > BUFFER_MAX) buffer.shift();
+
+        if (!passes(event, parseWords(filters.hideWords))) {
+          updateCounts();
+          return;
+        }
+        const stick = atBottom();
+        feed.append(rowFor(entry));
+        while (feed.children.length > DOM_MAX) {
+          const before = feed.scrollHeight;
+          feed.firstElementChild.remove();
+          // Keep the same messages in view when the top of the list is trimmed.
+          if (!stick) feed.scrollTop -= before - feed.scrollHeight;
+        }
+        if (stick) {
+          feed.scrollTop = feed.scrollHeight;
+        } else {
+          pending += 1;
+          updatePill();
+        }
+        updateCounts();
+      }
+
+      // ---- Preview ----
+
+      const video = $("video");
+      const liveDot = $("live-dot");
+      const previewMsg = $("preview-msg");
+      const muteBtn = $("mute");
+      $("close-preview").append(icon("close", 16));
+      $("close-preview").addEventListener("click", () => setPreview(false));
+
+      function renderMute() {
+        const label = previewMuted ? "Unmute preview" : "Mute preview";
+        muteBtn.replaceChildren(icon(previewMuted ? "muted" : "volume", 16));
+        muteBtn.setAttribute("aria-label", label);
+        muteBtn.title = label;
+        video.muted = previewMuted;
+      }
+      muteBtn.addEventListener("click", () => {
+        previewMuted = !previewMuted;
+        writeJson(KEYS.previewMuted, previewMuted);
+        renderMute();
+      });
+
+      // The HLS URL to play right now, or "" when there's nothing to show.
+      function wantedUrl() {
+        if (!previewOpen || activeName === "" || activeName === "demo") return "";
+        if (lastStatus?.username !== activeName || lastStatus.state !== "live") return "";
+        return typeof lastStatus.hlsUrl === "string" && lastStatus.hlsUrl ? safeUrl(lastStatus.hlsUrl) : "";
+      }
+
+      function stopPreview() {
+        const old = session;
+        if (!old) return;
+        session = null;
+        old.hls?.destroy();
+        video.removeAttribute("src");
+        video.load();
+      }
+
+      function failPreview(current) {
+        if (session !== current) return;
+        current.failed = true;
+        current.hls?.destroy();
+        current.hls = null;
+        video.removeAttribute("src");
+        video.load();
+        renderPreview();
+      }
+
+      // Lazy-loads hls.js the first time a preview starts, so the dashboard never pays for it.
+      async function startPreview(url) {
+        const current = { url, hls: null, failed: false, ready: false };
+        session = current;
+        let Hls;
+        try {
+          ({ default: Hls } = await import("/vendor/hls.light.min.mjs"));
+        } catch {
+          failPreview(current);
+          return;
+        }
+        if (session !== current) return;
+        if (Hls.isSupported()) {
+          const hls = new Hls({ lowLatencyMode: true, liveSyncDurationCount: 2 });
+          current.hls = hls;
+          let fatal = 0;
+          hls.on(Hls.Events.ERROR, (_event, data) => {
+            if (session !== current || !data.fatal) return;
+            fatal += 1;
+            // One recovery attempt per failure. A second fatal error before playback resumes gives up.
+            if (fatal === 1 && data.type === Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad();
+            else if (fatal === 1 && data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
+            else failPreview(current);
+          });
+          // Playback is healthy again, so a later failure gets its own recovery attempt.
+          hls.on(Hls.Events.FRAG_BUFFERED, () => {
+            fatal = 0;
+          });
+          hls.loadSource(url);
+          hls.attachMedia(video);
+        } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+          video.src = url;
+        } else {
+          failPreview(current);
+        }
+      }
+
+      // Starts, stops or reloads the preview to match the panel and the status.
+      function syncPreview() {
+        const url = wantedUrl();
+        if ((session?.url ?? "") !== url) {
+          stopPreview();
+          if (url) startPreview(url);
+        }
+        renderPreview();
+      }
+
+      function retryPreview() {
+        const url = wantedUrl();
+        stopPreview();
+        if (url) startPreview(url);
+        renderPreview();
+      }
+
+      function renderPreview() {
+        const url = wantedUrl();
+        let text = null;
+        let retry = false;
+        if (activeName === "demo") text = "No video in demo mode.";
+        else if (!url) text = "The preview shows up here while you're live.";
+        else if (session?.failed) {
+          text = "Preview unavailable";
+          retry = true;
+        } else if (!session?.ready) text = "Loading preview…";
+
+        const children = [];
+        if (text) children.push(el("span", {}, text));
+        if (retry) {
+          const button = el("button", { type: "button", class: "btn btn-small" }, icon("retry", 14), "Retry");
+          button.addEventListener("click", retryPreview);
+          children.push(button);
+        }
+        previewMsg.replaceChildren(...children);
+        previewMsg.hidden = text === null;
+        liveDot.hidden = lastStatus?.state !== "live";
+      }
+
+      video.addEventListener("loadeddata", () => {
+        if (session && !session.failed) session.ready = true;
+        renderPreview();
+      });
+      // Native HLS (Safari) reports failures on the element itself.
+      video.addEventListener("error", () => {
+        if (session && !session.failed && !session.hls) failPreview(session);
+      });
+
+      // ---- Room bar ----
+
+      function liveForText(since) {
+        const mins = Math.max(0, Math.floor((Date.now() - since) / 60000));
+        const h = Math.floor(mins / 60);
+        const m = mins % 60;
+        return `Live for ${h ? `${h}h ${String(m).padStart(2, "0")}m` : `${m}m`}`;
+      }
+
+      function renderStatusLine(s) {
+        const line = $("status-line");
+        line.classList.toggle("error", s.state === "error");
+        if (s.state === "live") {
+          const since = Number(s.streamStartedAt ?? s.liveSince);
+          const liveText = since > 0 ? liveForText(since) : "Live now";
+          line.replaceChildren(
+            ...(s.title
+              ? [el("span", { class: "room-title" }, s.title), el("span", { class: "room-live" }, liveText)]
+              : [el("span", { class: "room-live" }, liveText)]),
+          );
+          line.title = s.title ? `${s.title} · ${liveText}` : liveText;
+          return;
+        }
+        let text = "Starting…";
+        if (s.state === "waiting") {
+          text = "Not live right now. tiklive checks again automatically and connects when you go live.";
+        } else if (s.state === "connecting") {
+          text = "Connecting to TikTok…";
+        } else if (s.state === "error") {
+          text = s.error || "Something went wrong.";
+        }
+        line.replaceChildren(el("span", { class: "room-title" }, text));
+        line.title = text;
+      }
+
+      const statValues = new Map();
+      $("room-stats").replaceChildren(
+        ...ROOM_STATS.map(([label, key]) => {
+          const value = el("dd", { class: "stat-value tabular" }, "0");
+          statValues.set(key, value);
+          return el("div", { class: "room-stat" }, el("dt", { class: "stat-label" }, label), value);
+        }),
+      );
+
+      // The shell's status socket follows the saved username, so it's the source for the room bar.
+      onStatus((s) => {
+        if (!s) return;
+        lastStatus = s;
+        const owner = s.owner;
+        const stats = s.stats ?? {};
+        $("status-avatar").replaceChildren(avatar(owner?.profilePictureUrl, s.username));
+        $("status-pill").replaceChildren(pill(s.state));
+        $("owner-name").replaceChildren(profileLink(s.username, {}, owner?.nickname || s.username));
+        $("owner-handle").textContent = `@${s.username}`;
+        renderStatusLine(s);
+        for (const [key, node] of statValues) node.textContent = statText(num(stats[key]));
+        $("gifts-total").textContent = coins(num(stats.diamonds));
+        syncPreview();
+      });
+
+      // "Live for" counts up, so refresh it every 30 s.
+      setInterval(() => {
+        if (lastStatus?.state === "live") renderStatusLine(lastStatus);
+      }, 30000);
+      setInterval(refreshPoints, 15000);
+
+      // ---- Resizable side column ----
+
+      // The width the user chose, kept as-is. The window clamps it only for display, so shrinking
+      // the window and growing it back restores the choice. Always within the absolute bounds.
+      const SIDE = { key: "tiklive.dashboard.sideWidth", fallback: 340, min: 280, max: 640, chat: 420 };
+      const liveBody = $("live-body");
+      const sideHandle = $("side-handle");
+      const parseSideWidth = (raw) => {
+        const n = typeof raw === "string" && raw.trim() !== "" ? Number(raw) : NaN;
+        return Number.isFinite(n) ? Math.min(SIDE.max, Math.max(SIDE.min, Math.round(n))) : null;
+      };
+      let sideChosen = parseSideWidth(readPref(SIDE.key));
+
+      // The widest the column can be: 640px, 60% of the dashboard area, and room for the chat. The
+      // dashboard area excludes the sidebar, so the chat keeps its width at every window size.
+      function sideCeiling() {
+        const w = liveBody.clientWidth || window.innerWidth;
+        return Math.max(SIDE.min, Math.floor(Math.min(SIDE.max, w * 0.6, w - SIDE.chat)));
+      }
+      const clampSide = (px) => Math.round(Math.min(sideCeiling(), Math.max(SIDE.min, px)));
+      const sideShown = () => clampSide(sideChosen ?? SIDE.fallback);
+
+      function applySide() {
+        const shown = sideShown();
+        liveBody.style.setProperty("--side-width", `${shown}px`);
+        sideHandle.setAttribute("aria-valuemin", String(SIDE.min));
+        sideHandle.setAttribute("aria-valuemax", String(sideCeiling()));
+        sideHandle.setAttribute("aria-valuenow", String(shown));
+      }
+
+      // A drag moves the handle with the pointer. The width changes at most once per frame, and is
+      // saved once, when the drag ends and the pointer actually moved.
+      let drag = null; // { id, startX, startW, x, moved }
+      let dragFrame = 0;
+      function moveSide() {
+        dragFrame = 0;
+        if (!drag) return;
+        // Moving left (smaller clientX) widens the column.
+        sideChosen = clampSide(drag.startW + (drag.startX - drag.x));
+        if (drag.x !== drag.startX) drag.moved = true;
+        applySide();
+      }
+      function endDrag() {
+        if (!drag) return;
+        if (dragFrame) {
+          cancelAnimationFrame(dragFrame);
+          moveSide();
+        }
+        const { moved } = drag;
+        drag = null;
+        document.body.classList.remove("side-resizing");
+        if (moved) writePref(SIDE.key, String(sideChosen));
+        applySide();
+      }
+
+      sideHandle.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0 || drag) return;
+        e.preventDefault(); // no text selection while dragging
+        sideHandle.setPointerCapture(e.pointerId);
+        sideHandle.focus({ preventScroll: true });
+        drag = { id: e.pointerId, startX: e.clientX, startW: sideShown(), x: e.clientX, moved: false };
+        document.body.classList.add("side-resizing");
+      });
+      sideHandle.addEventListener("pointermove", (e) => {
+        if (!drag || e.pointerId !== drag.id) return;
+        drag.x = e.clientX;
+        if (!dragFrame) dragFrame = requestAnimationFrame(moveSide);
+      });
+      sideHandle.addEventListener("pointerup", (e) => {
+        if (!drag || e.pointerId !== drag.id) return;
+        drag.x = e.clientX;
+        endDrag();
+      });
+      sideHandle.addEventListener("pointercancel", (e) => {
+        if (drag && e.pointerId === drag.id) endDrag();
+      });
+      sideHandle.addEventListener("lostpointercapture", (e) => {
+        if (drag && e.pointerId === drag.id) endDrag();
+      });
+      window.addEventListener("blur", endDrag);
+
+      // Double-click resets to the default and forgets the saved width.
+      sideHandle.addEventListener("dblclick", () => {
+        sideChosen = null;
+        clearPref(SIDE.key);
+        applySide();
+      });
+
+      sideHandle.addEventListener("keydown", (e) => {
+        const step = e.shiftKey ? 64 : 16;
+        let next;
+        if (e.key === "ArrowLeft") next = sideShown() + step;
+        else if (e.key === "ArrowRight") next = sideShown() - step;
+        else if (e.key === "Home") next = SIDE.min;
+        else if (e.key === "End") next = sideCeiling();
+        else return;
+        e.preventDefault();
+        sideChosen = clampSide(next);
+        writePref(SIDE.key, String(sideChosen));
+        applySide();
+      });
+
+      // Window resize re-clamps the display, once per frame at most.
+      let resizeFrame = 0;
+      window.addEventListener("resize", () => {
+        if (resizeFrame) return;
+        resizeFrame = requestAnimationFrame(() => {
+          resizeFrame = 0;
+          applySide();
+        });
+      });
+
+      // ---- Startup ----
+
+      applySide();
+      $("gifts-icon").append(icon("gift", 14));
+      syncFilterControls();
+      renderMute();
+      renderSilenced();
+      renderGifts();
+      renderTop();
+      setPreview(previewOpen);
+
+      onUsernameChange((name) => {
+        if (name) enterDashboard(name);
+        else openOnboarding();
+      });
+      $("form").addEventListener("submit", submitOnboarding);
+      $("try-demo").addEventListener("click", startDemo);
+      $("cancel").addEventListener("click", () => showView("dashboard"));
+
+      // ?username= in the address bar (this visit only), then the saved name, then onboarding.
+      // An invalid ?username= always shows onboarding with the error.
+      const fromUrl = params.get("username") ?? "";
+      if (fromUrl && !USERNAME.test(normalizeUsername(fromUrl))) {
+        openOnboarding(fromUrl, INVALID_USERNAME);
+      } else if (getUsername()) {
+        enterDashboard(getUsername());
+      } else {
+        openOnboarding();
+      }
+    </script>
+  </body>
+</html>

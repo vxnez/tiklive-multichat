@@ -1,0 +1,1089 @@
+<!doctype html>
+<html lang="es" data-accent="violet">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>TikLive Multichat</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/app/multichat.css" />
+    <script>
+      try {
+        const saved = JSON.parse(localStorage.getItem("multichat.appearance") || "{}");
+        if (saved.accent) document.documentElement.dataset.accent = saved.accent;
+        if (saved.compact) document.documentElement.dataset.compact = "1";
+      } catch {}
+    </script>
+  </head>
+  <body>
+    <svg class="svg-sprite" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="icon-tiktok" viewBox="0 0 24 24"><path d="M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z"/></symbol>
+      <symbol id="icon-twitch" viewBox="0 0 24 24"><path d="M11.571 4.714h1.715v5.143H11.57zm4.715 0H18v5.143h-1.714zM6 0L1.714 4.286v15.428h5.143V24l4.286-4.286h3.428L22.286 12V0zm14.571 11.143l-3.428 3.428h-3.429l-3 3v-3H6.857V1.714h13.714Z"/></symbol>
+      <symbol id="icon-obs" viewBox="0 0 24 24"><path d="M12,24C5.383,24,0,18.617,0,12S5.383,0,12,0s12,5.383,12,12S18.617,24,12,24z M12,1.109 C5.995,1.109,1.11,5.995,1.11,12C1.11,18.005,5.995,22.89,12,22.89S22.89,18.005,22.89,12C22.89,5.995,18.005,1.109,12,1.109z M6.182,5.99c0.352-1.698,1.503-3.229,3.05-3.996c-0.269,0.273-0.595,0.483-0.844,0.78c-1.02,1.1-1.48,2.692-1.199,4.156 c0.355,2.235,2.455,4.06,4.732,4.028c1.765,0.079,3.485-0.937,4.348-2.468c1.848,0.063,3.645,1.017,4.7,2.548 c0.54,0.799,0.962,1.736,0.991,2.711c-0.342-1.295-1.202-2.446-2.375-3.095c-1.135-0.639-2.529-0.802-3.772-0.425 c-1.56,0.448-2.849,1.723-3.293,3.293c-0.377,1.25-0.216,2.628,0.377,3.772c-0.825,1.429-2.315,2.449-3.932,2.756 c-1.244,0.261-2.551,0.059-3.709-0.464c1.036,0.302,2.161,0.355,3.191-0.011c1.381-0.457,2.522-1.567,3.024-2.935 c0.556-1.49,0.345-3.261-0.591-4.54c-0.7-1.007-1.803-1.717-3.002-1.969c-0.38-0.068-0.764-0.098-1.148-0.134 c-0.611-1.231-0.834-2.66-0.528-3.996L6.182,5.99z"/></symbol>
+      <symbol id="icon-kick" viewBox="0 0 24 24"><path d="M1.333 0h8v5.333H12V2.667h2.667V0h8v8H20v2.667h-2.667v2.666H20V16h2.667v8h-8v-2.667H12v-2.666H9.333V24h-8Z"/></symbol>
+      <symbol id="icon-youtube" viewBox="0 0 24 24"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></symbol>
+      <symbol id="icon-multichat" viewBox="0 0 24 24"><path d="M3 4h12v9H8l-5 4zM9 8h11v8h-3v3l-4-3H9z"/></symbol>
+      <!-- Iconos de módulo estilo Lucide (stroke 1.85, trazos redondeados). -->
+      <symbol id="mod-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></symbol>
+      <symbol id="mod-chat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"/><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"/></symbol>
+      <symbol id="mod-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></symbol>
+      <symbol id="mod-video" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="m22 8-6 4 6 4V8z"/><rect x="2" y="6" width="14" height="12" rx="2"/></symbol>
+      <symbol id="mod-bars" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></symbol>
+      <symbol id="mod-award" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/></symbol>
+      <symbol id="mod-gamepad" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M6 12h4"/><path d="M8 10v4"/><path d="M15 13h.01"/><path d="M18 11h.01"/><path d="M17.32 5H6.68a4 4 0 0 0-3.98 3.58C2.6 9.42 2 14.46 2 15a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.41-1.41A2 2 0 0 1 9.83 15h4.34a2 2 0 0 1 1.42.59L17 17c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-.54-.6-5.58-.68-6.26A4 4 0 0 0 17.32 5Z"/></symbol>
+      <symbol id="mod-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></symbol>
+      <symbol id="mod-grid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+      <symbol id="mod-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+      <symbol id="mod-alert-triangle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+      <symbol id="mod-zap" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14Z"/></symbol>
+      <symbol id="mod-history" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></symbol>
+      <symbol id="mod-sparkles" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/><path d="M5 3v4"/><path d="M19 17v4"/><path d="M3 5h4"/><path d="M17 19h4"/></symbol>
+      <symbol id="mod-volume" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a9 9 0 0 1 0 14"/></symbol>
+      <symbol id="mod-monitor" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></symbol>
+      <symbol id="mod-film" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="2.5"/><path d="M7 2v20"/><path d="M17 2v20"/><path d="M2 12h20"/><path d="M2 7h5"/><path d="M2 17h5"/><path d="M17 17h5"/><path d="M17 7h5"/></symbol>
+      <symbol id="mod-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17H7A5 5 0 0 1 7 7h2"/><path d="M15 7h2a5 5 0 1 1 0 10h-2"/><path d="M8 12h8"/></symbol>
+      <symbol id="mod-external" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4 10 14"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+      <symbol id="mod-tags" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="m9 14 2 2 4-4"/></symbol>
+      <symbol id="mod-list-checks" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></symbol>
+      <symbol id="mod-wheel" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="2"/><path d="M12 12V2"/><path d="m12 12 7 7"/><path d="m12 12-7 7"/></symbol>
+      <symbol id="mod-shop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></symbol>
+      <symbol id="mod-receipt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 7h8"/><path d="M8 11h8"/><path d="M8 15h4"/></symbol>
+      <symbol id="mod-trophy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></symbol>
+      <symbol id="mod-wrench" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76Z"/></symbol>
+      <symbol id="mod-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
+      <symbol id="mod-palette" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a2.75 2.75 0 0 0-2 4.58A2.75 2.75 0 0 1 12 22Z"/><path d="M7.5 11.5h.01"/><path d="M10.5 7.5h.01"/><path d="M14.5 7.5h.01"/><path d="M17.5 11.5h.01"/></symbol>
+      <symbol id="mod-hard-drive" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11Z"/><path d="M6 16h.01"/><path d="M10 16h.01"/></symbol>
+      <symbol id="mod-cloud-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M12 13v8"/><path d="m8 17 4 4 4-4"/><path d="M4.9 17.1C3.2 16.2 2 14.3 2 12.1A5.9 5.9 0 0 1 7.8 6.2c.6 0 1.1.1 1.7.3A8 8 0 0 1 24 12a5.9 5.9 0 0 1-5.9 6"/></symbol>
+      <symbol id="mod-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></symbol>
+      <symbol id="mod-code" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/></symbol>
+      <symbol id="mod-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/></symbol>
+      <symbol id="mod-help" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></symbol>
+      <symbol id="mod-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></symbol>
+    </svg>
+    <div class="app">
+      <aside class="sidebar">
+        <div class="brand">
+          <span class="brand-mark"><svg aria-hidden="true"><use href="#icon-multichat"></use></svg></span>
+          <div class="brand-text"><strong>TikLive</strong><span>Multichat</span></div>
+        </div>
+        <nav class="nav" id="nav" aria-label="Secciones">
+          <button class="nav-item is-active" data-view="inicio" type="button">
+            <span class="nav-badge tone-azure"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-home"></use></svg></span>
+            <span>Inicio</span>
+          </button>
+          <button class="nav-item" data-view="chat" type="button">
+            <span class="nav-badge tone-azure"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-chat"></use></svg></span>
+            <span>Multichat</span>
+          </button>
+          <button class="nav-item" data-view="alertas" type="button">
+            <span class="nav-badge tone-amber"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-bell"></use></svg></span>
+            <span>Alertas y eventos</span>
+          </button>
+          <button class="nav-item" data-view="obs" type="button">
+            <span class="nav-badge tone-indigo"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-video"></use></svg></span>
+            <span>OBS Studio</span>
+          </button>
+          <button class="nav-item" data-view="stats" type="button">
+            <span class="nav-badge tone-violet"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-bars"></use></svg></span>
+            <span>Estadísticas</span>
+          </button>
+          <button class="nav-item" data-view="points" type="button">
+            <span class="nav-badge tone-amber"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-award"></use></svg></span>
+            <span>Puntos y rankings</span>
+          </button>
+          <button class="nav-item" data-view="interactividad" type="button">
+            <span class="nav-badge tone-violet"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-gamepad"></use></svg></span>
+            <span>Interactividad</span>
+          </button>
+          <button class="nav-item" data-view="config" type="button">
+            <span class="nav-badge tone-slate"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-settings"></use></svg></span>
+            <span>Configuración</span>
+          </button>
+          <a class="nav-item" href="/" title="Panel original de TikLive con todas sus funciones">
+            <span class="nav-badge tone-slate"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-grid"></use></svg></span>
+            <span>Panel clásico</span>
+          </a>
+        </nav>
+        <div class="sidebar-foot">
+          <span class="dot" id="server-dot"></span>
+          <div><span id="server-label">Servidor local</span><small id="server-version">conectando…</small></div>
+        </div>
+      </aside>
+
+      <div class="workspace">
+        <header class="topbar">
+          <div class="topbar-title">
+            <h1 id="view-title">Inicio</h1>
+            <p id="view-subtitle">Estado general de tus transmisiones y del servidor local.</p>
+          </div>
+          <div class="topbar-pills">
+            <button class="status-pill" id="pill-tiktok" data-goto="config" type="button">
+              <svg class="pill-icon" aria-hidden="true"><use href="#icon-tiktok"></use></svg><span class="dot"></span><span class="pill-label">TikTok</span><span class="pill-state">sin conectar</span>
+            </button>
+            <button class="status-pill" id="pill-twitch" data-goto="config" type="button">
+              <svg class="pill-icon" aria-hidden="true"><use href="#icon-twitch"></use></svg><span class="dot"></span><span class="pill-label">Twitch</span><span class="pill-state">sin conectar</span>
+            </button>
+            <button class="status-pill" id="pill-kick" data-goto="config" type="button">
+              <svg class="pill-icon" aria-hidden="true"><use href="#icon-kick"></use></svg><span class="dot"></span><span class="pill-label">Kick</span><span class="pill-state">sin conectar</span>
+            </button>
+            <button class="status-pill" id="pill-youtube" data-goto="config" type="button">
+              <svg class="pill-icon" aria-hidden="true"><use href="#icon-youtube"></use></svg><span class="dot"></span><span class="pill-label">YouTube</span><span class="pill-state">sin conectar</span>
+            </button>
+            <button class="status-pill" id="pill-obs" data-goto="obs" type="button">
+              <svg class="pill-icon" aria-hidden="true"><use href="#icon-obs"></use></svg><span class="dot"></span><span class="pill-label">OBS</span><span class="pill-state">sin conectar</span>
+            </button>
+          </div>
+        </header>
+
+        <main class="main">
+          <!-- ============ INICIO ============ -->
+          <section class="view is-active" data-panel="inicio">
+            <div class="grid grid-3">
+              <article class="card platform-card" data-platform="tiktok">
+                <div class="card-head">
+                  <div class="platform-id"><span class="platform-logo tiktok"><svg class="platform-icon" aria-hidden="true"><use href="#icon-tiktok"></use></svg></span><div><h2>TikTok LIVE</h2><p id="home-tiktok-channel">Sin canal</p></div></div>
+                  <span class="badge" id="home-tiktok-state">Desconectado</span>
+                </div>
+                <p class="card-note" id="home-tiktok-note">Conexión de solo lectura. Los mensajes se reciben, no se envían.</p>
+                <div class="card-actions">
+                  <button class="btn btn-small btn-primary" data-action="tiktok-connect" type="button">Conectar</button>
+                  <button class="btn btn-small" data-action="tiktok-disconnect" type="button">Desconectar</button>
+                </div>
+              </article>
+              <article class="card platform-card" data-platform="twitch">
+                <div class="card-head">
+                  <div class="platform-id"><span class="platform-logo twitch"><svg class="platform-icon" aria-hidden="true"><use href="#icon-twitch"></use></svg></span><div><h2>Twitch</h2><p id="home-twitch-channel">Sin canal</p></div></div>
+                  <span class="badge" id="home-twitch-state">Desconectado</span>
+                </div>
+                <p class="card-note" id="home-twitch-note">EventSub + envío por Helix con tu cuenta autorizada.</p>
+                <div class="card-actions">
+                  <button class="btn btn-small btn-primary" data-action="twitch-connect" type="button">Conectar</button>
+                  <button class="btn btn-small" data-action="twitch-disconnect" type="button">Desconectar</button>
+                </div>
+              </article>
+              <article class="card platform-card" data-platform="kick">
+                <div class="card-head">
+                  <div class="platform-id"><span class="platform-logo kick"><svg class="platform-icon" aria-hidden="true"><use href="#icon-kick"></use></svg></span><div><h2>Kick</h2><p id="home-kick-channel">Sin canal</p></div></div>
+                  <span class="badge" id="home-kick-state">Desconectado</span>
+                </div>
+                <p class="card-note" id="home-kick-note">Chat en vivo por Pusher. Solo lectura: los mensajes se reciben, no se envían.</p>
+                <form class="form form-inline" id="kick-card-form">
+                  <label class="sr-only" for="kick-channel-input">Canal / Slug</label>
+                  <input id="kick-channel-input" maxlength="64" placeholder="canal o kick.com/canal" autocomplete="off" />
+                </form>
+                <div class="card-actions">
+                  <button class="btn btn-small btn-primary" data-action="kick-connect" type="button">Conectar</button>
+                  <button class="btn btn-small" data-action="kick-disconnect" type="button">Desconectar</button>
+                </div>
+              </article>
+              <article class="card platform-card" data-platform="youtube">
+                <div class="card-head">
+                  <div class="platform-id"><span class="platform-logo youtube"><svg class="platform-icon" aria-hidden="true"><use href="#icon-youtube"></use></svg></span><div><h2>YouTube Live</h2><p id="home-youtube-channel">Sin directo</p></div></div>
+                  <span class="badge" id="home-youtube-state">Desconectado</span>
+                </div>
+                <p class="card-note" id="home-youtube-note">Live Chat por polling ligero (InnerTube). Incluye Super Chats y miembros.</p>
+                <form class="form form-inline" id="youtube-card-form">
+                  <label class="sr-only" for="youtube-source-input">URL o ID del directo</label>
+                  <input id="youtube-source-input" maxlength="300" placeholder="URL, videoId o @handle/live" autocomplete="off" />
+                </form>
+                <div class="card-actions">
+                  <button class="btn btn-small btn-primary" data-action="youtube-connect" type="button">Conectar</button>
+                  <button class="btn btn-small" data-action="youtube-disconnect" type="button">Desconectar</button>
+                </div>
+              </article>
+              <article class="card platform-card" data-platform="obs">
+                <div class="card-head">
+                  <div class="platform-id"><span class="platform-logo obs"><svg class="platform-icon" aria-hidden="true"><use href="#icon-obs"></use></svg></span><div><h2>OBS Studio</h2><p id="home-obs-scene">Sin escena</p></div></div>
+                  <span class="badge" id="home-obs-state">Desconectado</span>
+                </div>
+                <p class="card-note" id="home-obs-note">Control por WebSocket v5. Los overlays siguen usando el navegador de OBS.</p>
+                <div class="card-actions">
+                  <button class="btn btn-small btn-primary" data-action="obs-connect" type="button">Conectar</button>
+                  <button class="btn btn-small" data-action="obs-disconnect" type="button">Desconectar</button>
+                </div>
+              </article>
+            </div>
+
+            <div class="grid grid-4 counters">
+              <div class="card counter"><span class="counter-label">Mensajes</span><strong id="count-messages">0</strong><small id="count-messages-split">TikTok 0 · Twitch 0</small></div>
+              <div class="card counter"><span class="counter-label">Regalos y bits</span><strong id="count-gifts">0</strong><small id="count-gifts-split">TikTok 0 · Twitch 0</small></div>
+              <div class="card counter"><span class="counter-label">Seguidores</span><strong id="count-follows">0</strong><small id="count-follows-split">TikTok 0 · Twitch 0</small></div>
+              <div class="card counter"><span class="counter-label">Suscripciones</span><strong id="count-subs">0</strong><small id="count-subs-split">TikTok 0 · Twitch 0</small></div>
+            </div>
+
+            <div class="grid grid-2 wide-left">
+              <article class="card">
+                <div class="card-head"><span class="module-badge tone-azure"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-chat"></use></svg></span><h2>Mensajes recientes</h2><button class="link" data-goto="chat" type="button">Abrir Multichat</button></div>
+                <div class="mini-feed" id="home-feed"><p class="empty">Aún no hay mensajes. Conecta una cuenta para empezar.</p></div>
+              </article>
+              <div class="stack">
+                <article class="card">
+                  <div class="card-head"><span class="module-badge tone-violet"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-bars"></use></svg></span><h2>Actividad</h2><span class="muted" id="home-activity-total">0 eventos</span></div>
+                  <div class="activity-bars" id="home-activity"><p class="empty">Sin actividad todavía.</p></div>
+                </article>
+                <article class="card">
+                  <div class="card-head"><span class="module-badge tone-coral"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-alert-triangle"></use></svg></span><h2>Incidencias</h2><span class="badge" id="home-issues-count">0</span></div>
+                  <div class="issue-list" id="home-issues"><p class="empty">Todo en orden.</p></div>
+                </article>
+              </div>
+            </div>
+          </section>
+
+          <!-- ============ MULTICHAT ============ -->
+          <section class="view" data-panel="chat">
+            <div class="chat-shell card">
+              <div class="chat-toolbar">
+                <div class="segmented" id="platform-filter" role="group" aria-label="Plataforma">
+                  <button class="is-active" data-platform="all" type="button">Todo</button>
+                  <button data-platform="tiktok" type="button">TikTok</button>
+                  <button data-platform="twitch" type="button">Twitch</button>
+                  <button data-platform="kick" type="button">Kick</button>
+                  <button data-platform="youtube" type="button">YouTube</button>
+                </div>
+                <div class="segmented" id="type-filter" role="group" aria-label="Tipo">
+                  <button class="is-active" data-type="all" type="button">Todo</button>
+                  <button data-type="messages" type="button">Mensajes</button>
+                  <button data-type="gifts" type="button">Regalos</button>
+                  <button data-type="follows" type="button">Follows</button>
+                  <button data-type="subs" type="button">Subs</button>
+                  <button data-type="special" type="button">Especiales</button>
+                </div>
+                <div class="chat-tools">
+                  <label class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-search"></use></svg><input id="chat-search" type="search" placeholder="Buscar usuario o mensaje" autocomplete="off" /></label>
+                  <button class="btn btn-small" id="sim-open" type="button">Probar evento</button>
+                  <button class="btn btn-small" id="chat-clear" type="button">Limpiar</button>
+                </div>
+              </div>
+              <div class="test-banner" id="test-banner" hidden>
+                <strong>MODO DE PRUEBA</strong>
+                <span id="test-banner-count">0 eventos locales</span>
+                <span class="test-banner-note">No cuentan en estadísticas, puntos ni rankings reales.</span>
+                <button class="btn btn-small" id="test-clear" type="button">Limpiar pruebas</button>
+                <button class="btn btn-small" id="test-exit" type="button">Salir</button>
+              </div>
+              <section class="simulator" id="simulator" hidden aria-label="Simulador de eventos">
+                <div class="simulator-head">
+                  <div><strong>Simulador local</strong><small>Genera eventos aunque no haya una conexión activa.</small></div>
+                  <button class="icon-btn" id="sim-close" type="button" aria-label="Cerrar simulador">✕</button>
+                </div>
+                <div class="sim-grid">
+                  <label>Plataforma<select id="sim-platform"><option value="twitch">Twitch</option><option value="tiktok">TikTok</option><option value="kick">Kick</option><option value="youtube">YouTube</option></select></label>
+                  <label>Evento<select id="sim-type">
+                    <option value="chat">Mensaje</option><option value="follow">Follow</option><option value="gift">Regalo</option>
+                    <option value="like">Likes</option><option value="share">Share</option><option value="join">Entrada</option>
+                    <option value="subscribe">Suscripción</option><option value="resubscribe">Resub</option>
+                    <option value="giftSubscribe">Subs regaladas</option><option value="bits">Bits</option>
+                    <option value="raid">Raid</option><option value="viewers">Espectadores</option><option value="question">Pregunta</option>
+                  </select></label>
+                  <label>Usuario<input id="sim-username" maxlength="64" placeholder="espectador_prueba" autocomplete="off" /></label>
+                  <label>Nombre visible<input id="sim-display" maxlength="100" placeholder="Espectador de prueba" autocomplete="off" /></label>
+                  <label class="sim-field" data-types="chat bits question resubscribe">Mensaje<input id="sim-message" maxlength="500" placeholder="Hola desde el simulador" autocomplete="off" /></label>
+                  <label class="sim-field" data-types="gift">Regalo<input id="sim-gift-name" maxlength="100" placeholder="Rosa" autocomplete="off" /></label>
+                  <label class="sim-field" data-types="gift">Cantidad de regalos<input id="sim-gift-count" type="number" min="1" max="10000" value="1" /></label>
+                  <label class="sim-field" data-types="gift">Monedas por regalo<input id="sim-gift-coins" type="number" min="0" max="1000000000" value="1" /></label>
+                  <label class="sim-field" data-types="bits">Bits<input id="sim-bits" type="number" min="0" max="1000000" value="100" /></label>
+                  <label class="sim-field" data-types="like giftSubscribe">Cantidad<input id="sim-count" type="number" min="0" max="1000000" value="1" /></label>
+                  <label class="sim-field" data-types="raid viewers">Espectadores<input id="sim-viewers" type="number" min="0" max="1000000" value="10" /></label>
+                  <label class="sim-field" data-types="subscribe resubscribe giftSubscribe">Tier<input id="sim-tier" maxlength="50" placeholder="1000" autocomplete="off" /></label>
+                  <label class="sim-field" data-types="subscribe resubscribe">Meses<input id="sim-months" type="number" min="0" max="1000" value="1" /></label>
+                  <label class="check sim-field" data-types="chat bits follow share join gift like raid subscribe resubscribe giftSubscribe question">Usuario moderador<input id="sim-moderator" type="checkbox" /></label>
+                </div>
+                <div class="card-actions wrap">
+                  <button class="btn btn-small btn-primary" id="sim-generate" type="button">Generar 1</button>
+                  <button class="btn btn-small" id="sim-burst" type="button">Generar 5</button>
+                  <button class="btn btn-small" id="sim-clear" type="button">Limpiar pruebas</button>
+                  <span class="muted" id="sim-status" aria-live="polite"></span>
+                </div>
+              </section>
+              <div class="chat-paused" id="chat-paused" hidden>
+                <span>Desplazamiento automático en pausa</span>
+                <button class="btn btn-small" id="chat-resume" type="button">Reanudar</button>
+              </div>
+              <div class="chat-list" id="chat-list" aria-live="polite"><p class="empty">Esperando eventos de TikTok o Twitch…</p></div>
+              <form class="composer" id="composer">
+                <select id="compose-target" aria-label="Cuenta de destino">
+                  <option value="">Selecciona una cuenta…</option>
+                  <option value="tiktok" disabled>TikTok (solo lectura)</option>
+                  <option value="twitch">Twitch</option>
+                </select>
+                <input id="compose-text" type="text" maxlength="500" placeholder="Escribe un mensaje para la plataforma seleccionada" autocomplete="off" />
+                <button class="btn btn-primary" id="compose-send" type="submit">Enviar</button>
+                <p class="composer-note" id="compose-note">Nunca se envía a ambas plataformas a la vez.</p>
+              </form>
+            </div>
+          </section>
+
+          <!-- ============ ALERTAS ============ -->
+          <section class="view" data-panel="alertas">
+            <div class="grid grid-2 wide-left">
+              <article class="card">
+                <div class="card-head"><span class="module-badge tone-indigo"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-zap"></use></svg></span><h2>Reglas unificadas</h2><button class="btn btn-small btn-primary" id="rule-new" type="button">Nueva regla</button></div>
+                <p class="card-note">El catálogo de eventos decide qué condiciones admite cada plataforma. «Todas las plataformas» permite los eventos compartidos; los eventos con semántica distinta (como las suscripciones) se limitan a una plataforma concreta. Las reglas clásicas de TikTok siguen en su editor independiente.</p>
+                <div class="template-row" id="rule-templates">
+                  <span class="label">Plantillas:</span>
+                  <button class="btn btn-small" data-template="tts-chat" type="button">Leer chat con TTS</button>
+                  <button class="btn btn-small" data-template="follow" type="button">Agradecer follow</button>
+                  <button class="btn btn-small" data-template="gift" type="button">Alerta de regalo</button>
+                  <button class="btn btn-small" data-template="bits" type="button">Agradecer bits</button>
+                </div>
+                <div class="rule-list" id="rule-list"><p class="empty">Sin reglas todavía.</p></div>
+              </article>
+              <div class="stack">
+                <article class="card">
+                  <div class="card-head"><h2 id="rule-form-title">Nueva regla</h2><button class="link" id="rule-cancel" type="button" hidden>Cancelar</button></div>
+                  <form id="rule-form" class="form rule-form" novalidate>
+                    <section class="rule-block" aria-labelledby="rule-block-trigger-title">
+                      <div class="rule-block-head">
+                        <span class="rule-block-index" aria-hidden="true">A</span>
+                        <div class="rule-block-heading">
+                          <h3 id="rule-block-trigger-title">Disparador y condiciones</h3>
+                          <p>Ponle nombre a la regla, elige el evento que la activa y añade filtros si los necesitas.</p>
+                        </div>
+                      </div>
+                      <div class="rule-block-body">
+                        <label>Nombre de la regla<input id="rule-name" maxlength="100" required placeholder="Alerta de regalo" autocomplete="off" /></label>
+                        <div class="form-row">
+                          <label>Plataforma<select id="rule-platform"><option value="all">Todas las plataformas</option><option value="tiktok">TikTok</option><option value="twitch">Twitch</option><option value="kick">Kick</option><option value="youtube">YouTube</option></select></label>
+                          <label>Tipo de evento<select id="rule-type" required><option value="">Cargando catálogo…</option></select></label>
+                        </div>
+                        <p class="compat-note" id="rule-compat" aria-live="polite"></p>
+                        <details class="rule-block rule-block-collapsible rule-subsection" id="rule-advanced">
+                          <summary class="rule-block-head">
+                            <span class="rule-block-heading">
+                              <span class="rule-block-title">Condiciones y enfriamientos <span class="rule-optional">Opcional</span></span>
+                              <span class="rule-block-subtitle">Si los dejas vacíos, la regla se ejecuta en cada evento.</span>
+                            </span>
+                            <span class="rule-block-chevron" aria-hidden="true">⌄</span>
+                          </summary>
+                          <div class="rule-block-body">
+                            <p class="form-note">Este bloque es opcional: los filtros limitan cuándo se ejecuta la regla. Los campos vacíos no filtran nada.</p>
+                            <div class="rule-conditions" id="rule-conditions"></div>
+                            <p class="form-note" id="rule-event-help">El catálogo de eventos se está cargando.</p>
+                            <div class="form-row">
+                              <label>Enfriamiento global (s)<input id="rule-cooldown" type="number" min="0" step="1" placeholder="0" /></label>
+                              <label>Enfriamiento por usuario (s)<input id="rule-user-cooldown" type="number" min="0" step="1" placeholder="0" /></label>
+                            </div>
+                            <p class="form-note">El enfriamiento evita repeticiones: 0 o vacío significa sin espera.</p>
+                            <div class="rule-roles" id="rule-roles">
+                              <span class="condition-label">Roles permitidos</span>
+                              <div class="roles-chips">
+                                <label class="check"><input type="checkbox" data-role="everyone" /> Todos</label>
+                                <label class="check"><input type="checkbox" data-role="follower" /> Seguidores</label>
+                                <label class="check"><input type="checkbox" data-role="subscriber" /> Suscriptores</label>
+                                <label class="check"><input type="checkbox" data-role="moderator" /> Moderadores</label>
+                                <label class="check"><input type="checkbox" data-role="broadcaster" /> Broadcaster</label>
+                              </div>
+                              <p class="form-note">Sin marcar (o con «Todos») puede activarla cualquiera. Varias casillas valen «cualquiera de esos roles». «Seguidores» solo funciona cuando la plataforma lo informa (TikTok sí; Twitch anon no siempre).</p>
+                            </div>
+                          </div>
+                        </details>
+                      </div>
+                    </section>
+
+                    <section class="rule-block" aria-labelledby="rule-block-action-title">
+                      <div class="rule-block-head">
+                        <span class="rule-block-index" aria-hidden="true">B</span>
+                        <div class="rule-block-heading">
+                          <h3 id="rule-block-action-title">Acción y contenido</h3>
+                          <p>Define qué ocurre cuando la regla coincide.</p>
+                        </div>
+                      </div>
+                      <div class="rule-block-body">
+                        <label>Acción<select id="rule-step-kind" required></select></label>
+                        <label id="rule-step-value-label">Valor<input id="rule-step-value" required placeholder="URL, texto o nombre de escena" /></label>
+                        <div class="counter-options" id="rule-counter-options" hidden>
+                          <p class="rule-subhead">Contador persistente</p>
+                          <div class="form-row">
+                            <label>Operación<select id="rule-counter-op"><option value="increment">Sumar (+)</option><option value="decrement">Restar (−)</option><option value="set">Fijar valor</option><option value="reset">Reiniciar a 0</option></select></label>
+                            <label>Clave<input id="rule-counter-key" maxlength="64" placeholder="visitas" autocomplete="off" /></label>
+                            <label id="rule-counter-value-label">Cantidad<input id="rule-counter-value" type="number" min="0" step="1" placeholder="1" /></label>
+                          </div>
+                          <p class="form-note">La clave admite letras, números, guiones y guiones bajos (hasta 64). El valor se guarda en el servidor y sobrevive a reinicios. Léelo en cualquier texto con <code>{count:clave}</code>; si esta regla tiene contador, <code>{count}</code> muestra su valor.</p>
+                        </div>
+                        <div class="obs-options" id="rule-obs-options" hidden>
+                          <p class="rule-subhead">Control de OBS</p>
+                          <div class="form-row">
+                            <label>Acción OBS<select id="rule-obs-action"><option value="set_scene">Cambiar de escena</option><option value="toggle_source">Alternar fuente</option><option value="set_source_visible">Mostrar/ocultar fuente</option></select></label>
+                            <label id="rule-obs-scene-label">Escena<input id="rule-obs-scene" list="rule-obs-scene-list" maxlength="200" placeholder="Live" autocomplete="off" /></label>
+                            <label id="rule-obs-source-label">Fuente<input id="rule-obs-source" maxlength="200" placeholder="Webcam" autocomplete="off" /></label>
+                            <label id="rule-obs-visible-label">Fuente visible<select id="rule-obs-visible"><option value="toggle">Alternar</option><option value="true">Mostrar</option><option value="false">Ocultar</option></select></label>
+                          </div>
+                          <datalist id="rule-obs-scene-list"></datalist>
+                          <p class="form-note">Se ejecuta en el servidor contra OBS WebSocket (pestaña OBS). Con la escena vacía se usa la escena actual de OBS. Si OBS está desconectado, queda como aviso en el historial y la regla sigue actuando.</p>
+                        </div>
+                        <p class="form-note" id="rule-step-help"></p>
+                        <p class="form-note" id="rule-value-help">Variables: <code>{nickname}</code>, <code>{username}</code>, <code>{message}</code>, <code>{comment}</code>, <code>{giftName}</code>, <code>{count}</code>, <code>{coins}</code>, <code>{bits}</code>, <code>{viewers}</code>, <code>{tier}</code>, <code>{months}</code>, <code>{likes}</code>. Las variables sin dato se dejan tal cual.</p>
+                        <div class="tts-vars" id="rule-tts-vars" hidden>
+                          <p class="rule-subhead">Variables para el texto de voz</p>
+                          <div class="tts-var-chips" id="rule-tts-chips"></div>
+                          <div class="tts-var-example">
+                            <span class="label">Ejemplo:</span>
+                            <code>{nickname} dice: {comment}</code>
+                            <button class="btn btn-small" id="rule-tts-example" type="button">Insertar ejemplo</button>
+                          </div>
+                          <p class="form-note">Pulsa una variable para insertarla donde esté el cursor en el campo Valor. «{nickname} dice: {comment}» lee cada mensaje del chat.</p>
+                        </div>
+                      </div>
+                    </section>
+
+                    <section class="rule-block" aria-labelledby="rule-block-audio-title">
+                      <div class="rule-block-head">
+                        <span class="rule-block-index" aria-hidden="true">C</span>
+                        <div class="rule-block-heading">
+                          <h3 id="rule-block-audio-title">Audio previo y opciones avanzadas</h3>
+                          <p>Sonido de entrada antes de la acción y ajuste fino de la voz.</p>
+                        </div>
+                      </div>
+                      <div class="rule-block-body">
+                        <label class="check"><input id="rule-intro-enabled" type="checkbox" /> Sonido antes de la acción</label>
+                        <div class="intro-sound" id="rule-intro-options" hidden>
+                          <p class="rule-subhead">Sonido de entrada</p>
+                          <div class="form-row">
+                            <label>Archivo o URL del sonido<input id="rule-intro-url" list="rule-intro-list" maxlength="500" placeholder="/media/alerta.mp3 o https://…" /></label>
+                            <label>Volumen<input id="rule-intro-volume" type="number" min="0" max="1" step="0.05" value="1" /></label>
+                          </div>
+                          <datalist id="rule-intro-list"></datalist>
+                          <div class="card-actions wrap">
+                            <button class="btn btn-small" id="rule-intro-upload" type="button">Seleccionar archivo</button>
+                            <input id="rule-intro-file" type="file" accept=".mp3,.wav,.ogg,.m4a" hidden />
+                            <button class="btn btn-small" id="rule-intro-preview" type="button">Escuchar sonido</button>
+                            <span class="muted" id="rule-intro-status" aria-live="polite"></span>
+                          </div>
+                          <p class="form-note">Se reproduce completo antes de la acción. Puedes subir un MP3, WAV, OGG o M4A (hasta 25 MB) a la Biblioteca de medios, o elegir uno ya subido.</p>
+                        </div>
+                        <div class="speak-options" id="rule-speak-options" hidden>
+                          <p class="rule-subhead">Opciones de voz</p>
+                          <div class="form-row">
+                            <label>Voz<select id="rule-voice"><option value="">Voz del sistema</option></select></label>
+                            <label>Velocidad<input id="rule-rate" type="number" min="0.5" max="2" step="0.1" value="1" /></label>
+                            <label>Tono (solo sistema)<input id="rule-pitch" type="number" min="0" max="2" step="0.1" value="1" /></label>
+                            <label>Volumen<input id="rule-volume" type="number" min="0" max="1" step="0.05" value="1" /></label>
+                          </div>
+                          <div class="voice-refresh">
+                            <button class="btn btn-small" id="rule-voice-refresh" type="button">Actualizar voces</button>
+                            <span class="muted" id="rule-voice-status" aria-live="polite"></span>
+                          </div>
+                          <p class="form-note">Las voces del sistema se instalan en Windows (Configuración &gt; Hora e idioma &gt; Voz). Las voces Piper son locales: se cargan desde la carpeta de voces y no usan el tono.</p>
+                          <div class="card-actions wrap">
+                            <button class="btn btn-small" id="rule-preview" type="button">Escuchar prueba</button>
+                            <span class="muted" id="rule-preview-status" aria-live="polite"></span>
+                          </div>
+                        </div>
+                        <div class="rule-form-actions">
+                          <button class="btn btn-primary" type="submit">Guardar regla</button>
+                          <p class="save-state" role="status" aria-live="polite" hidden></p>
+                          <p class="rule-test-result" id="rule-test-result" hidden aria-live="polite"></p>
+                        </div>
+                      </div>
+                    </section>
+                  </form>
+                </article>
+                <article class="card">
+                  <div class="card-head"><span class="module-badge tone-slate"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-history"></use></svg></span><h2>Historial de ejecuciones</h2><button class="link" id="rule-history-clear" type="button">Limpiar</button></div>
+                  <div class="mini-feed" id="rule-history"><p class="empty">Las reglas ejecutadas aparecerán aquí.</p></div>
+                </article>
+                <article class="card">
+                  <div class="card-head"><span class="module-badge tone-amber"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-sparkles"></use></svg></span><h2>Eventos especiales</h2><button class="link" data-goto="chat" type="button">Ver chat</button></div>
+                  <div class="mini-feed" id="alert-feed"><p class="empty">Sin eventos especiales.</p></div>
+                  <div class="card-actions wrap">
+                    <button class="btn btn-small" data-alert-control="skip" type="button" title="Saltar la alerta mostrada ahora, en todos los overlays de alertas (incluida la browser source de OBS)">Saltar alerta</button>
+                    <button class="btn btn-small" data-alert-control="clear" type="button" title="Vaciar la cola de alertas, en todos los overlays de alertas">Saltar todas</button>
+                    <span class="alert-queue-badge" data-alert-queue title="Alertas en cola en la vista previa" hidden></span>
+                    <a class="btn btn-small" href="/actions.html" target="_blank" rel="noopener">Editor clásico de alertas</a>
+                    <a class="btn btn-small" href="/media.html" target="_blank" rel="noopener">Biblioteca de medios</a>
+                  </div>
+                </article>
+              </div>
+            </div>
+            <article class="card audio-tts-card">
+              <div class="card-head">
+                <span class="module-badge tone-emerald"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-volume"></use></svg></span>
+                <h2>Audio y TTS</h2>
+                <span class="alert-queue-badge" id="tts-pending" hidden></span>
+              </div>
+              <p class="card-note">La cola del servidor ordena los mensajes leídos (TTS) y aplica filtros anti-spam. Saltar, vaciar o silenciar actúa en todos los overlays abiertos, incluida la browser source de OBS.</p>
+              <div class="card-actions wrap">
+                <button class="btn btn-small" data-tts-control="skip" type="button" title="Interrumpir el mensaje actual y leer el siguiente">Saltar</button>
+                <button class="btn btn-small" data-tts-control="clear" type="button" title="Vaciar la cola e interrumpir el mensaje actual">Vaciar cola</button>
+                <button class="btn btn-small" id="tts-mute" type="button" title="Pausar o reanudar la lectura sin perder la cola">Silenciar</button>
+                <span class="form-status" id="tts-speaking" aria-live="polite"></span>
+              </div>
+              <form id="tts-settings-form" class="form" novalidate>
+                <label class="check"><input type="checkbox" id="tts-enabled" /> Usar cola con filtros anti-spam</label>
+                <div class="form-row">
+                  <label>Idioma de alertas<select id="tts-alert-language"><option value="es-MX">Español (México)</option><option value="en">English</option></select></label>
+                  <label class="check"><input type="checkbox" id="tts-only-spanish" /> Leer solo comentarios en español</label>
+                </div>
+                <p class="form-note">El idioma de alertas traduce los nombres de regalos de TikTok y los textos visibles. El filtro de lectura omite comentarios escritos íntegramente en inglés, pero permite español con anglicismos sueltos.</p>
+                <div class="form-row">
+                  <label>Máx. caracteres por mensaje<input id="tts-max-chars" type="number" min="20" max="600" step="1" /></label>
+                  <label>Ventana de mensajes idénticos (s)<input id="tts-dedupe" type="number" min="0" max="3600" step="1" /></label>
+                  <label>Enfriamiento por usuario (s)<input id="tts-rate-user" type="number" min="0" max="3600" step="1" placeholder="0" /></label>
+                </div>
+                <p class="form-note">Un mensaje idéntico dentro de la ventana se ignora. Deja 0 el enfriamiento por usuario para no limitar al mismo espectador. Sin cola, el habla suena directamente.</p>
+                <p class="rule-subhead">Voz y velocidad por plataforma</p>
+                <div id="tts-profiles" class="tts-profile-grid"></div>
+                <p class="form-note">Vacío = hereda lo que elija cada regla. Solo Piper admite voz por nombre «piper:…»; los valores numéricos se aplican a la voz del navegador.</p>
+                <div class="card-actions">
+                  <button class="btn btn-primary btn-small" type="submit">Guardar ajustes TTS</button>
+                  <span class="form-status" id="tts-settings-status"></span>
+                </div>
+              </form>
+              <p class="rule-subhead">Soundboard</p>
+              <div class="soundboard-grid" id="soundboard-grid"><p class="empty">Sin pads todavía.</p></div>
+              <div class="card-actions wrap">
+                <button class="btn btn-small btn-primary" id="soundboard-new" type="button">Añadir pad</button>
+                <a class="btn btn-small" href="/media.html" target="_blank" rel="noopener">Subir audio</a>
+              </div>
+              <form id="soundboard-form" class="form soundboard-form" hidden novalidate>
+                <div class="form-row">
+                  <label>Nombre<input id="pad-label" maxlength="60" required placeholder="¡Boom!" autocomplete="off" /></label>
+                  <label>Categoría<input id="pad-category" maxlength="40" placeholder="Efectos" autocomplete="off" /></label>
+                  <label>Color<input id="pad-color" type="color" value="#7c5cff" /></label>
+                </div>
+                <label>Audio de la biblioteca<select id="pad-media"><option value="">Cargando…</option></select></label>
+                <label>O URL externa<input id="pad-url" maxlength="400" placeholder="https://…/sfx.mp3" autocomplete="off" /></label>
+                <div class="form-row">
+                  <label>Volumen <span id="pad-volume-value">80</span><input id="pad-volume" type="range" min="0" max="100" step="5" value="80" /></label>
+                  <label>Atajo<span class="shortcut-box" id="pad-shortcut" tabindex="0">Sin asignar</span></label>
+                </div>
+                <p class="form-note">El atajo (F1-F12 o Ctrl/Alt/Shift + tecla) lo registra la app de escritorio globalmente y también funciona con el dashboard abierto.</p>
+                <div class="card-actions">
+                  <button class="btn btn-primary btn-small" type="submit">Guardar pad</button>
+                  <button class="btn btn-small" id="pad-cancel" type="button">Cancelar</button>
+                  <span class="form-status" id="pad-status"></span>
+                </div>
+              </form>
+            </article>
+          </section>
+
+          <!-- ============ OBS ============ -->
+          <section class="view" data-panel="obs">
+            <div class="grid grid-2 wide-left">
+              <div class="stack">
+                <article class="card">
+                  <div class="card-head obs-card-head">
+                    <span class="module-badge tone-indigo"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-monitor"></use></svg></span>
+                    <h2>Vista previa del overlay</h2>
+                    <div class="obs-test-actions">
+                      <div class="menu-wrap">
+                        <button class="btn btn-small" id="obs-test-toggle" type="button" aria-haspopup="true" aria-expanded="false">Enviar evento de prueba</button>
+                        <div class="menu" id="obs-test-menu" role="menu" hidden>
+                          <button class="menu-item" data-test-event="chat" type="button" role="menuitem">Mensaje de chat</button>
+                          <button class="menu-item" data-test-event="gift" type="button" role="menuitem">Regalo</button>
+                          <button class="menu-item" data-test-event="follow" type="button" role="menuitem">Follow</button>
+                          <button class="menu-item" data-test-event="share" type="button" role="menuitem">Share</button>
+                          <button class="menu-item" data-test-event="subscribe" type="button" role="menuitem">Suscripción</button>
+                          <button class="menu-item" data-test-event="like" type="button" role="menuitem">Ráfaga de likes</button>
+                        </div>
+                      </div>
+                      <button class="btn btn-small" id="obs-continuous-toggle" type="button" aria-pressed="false">Iniciar prueba continua</button>
+                      <label class="obs-continuous-rate">Ritmo
+                        <select id="obs-continuous-rate" aria-label="Ritmo de la prueba continua">
+                          <option value="3000">Lento ~3s</option>
+                          <option value="1500" selected>Normal ~1.5s</option>
+                          <option value="700">Rápido ~0.7s</option>
+                        </select>
+                      </label>
+                      <span class="continuous-indicator" id="obs-continuous-indicator" hidden>
+                        <span class="continuous-dot" aria-hidden="true"></span>EN VIVO
+                        <span id="obs-continuous-count">0</span>
+                      </span>
+                    </div>
+                  </div>
+                  <div class="obs-preview-bar">
+                    <div class="segmented" id="obs-preview-tabs" role="group" aria-label="Overlay en la vista previa">
+                      <button class="is-active" data-overlay="chat" type="button">Chat</button>
+                      <button data-overlay="alerts" type="button">Alertas</button>
+                      <button data-overlay="goal" type="button">Objetivo</button>
+                      <button data-overlay="leaderboard" type="button">Ranking</button>
+                      <button data-overlay="poll" type="button">Encuesta</button>
+                      <button data-overlay="wheel" type="button">Ruleta</button>
+                    </div>
+                    <div class="segmented alert-controls" role="group" aria-label="Controles de la cola de alertas">
+                      <button data-alert-control="skip" type="button" title="Saltar la alerta mostrada ahora, en todos los overlays de alertas (incluida la browser source de OBS)">Saltar alerta</button>
+                      <button data-alert-control="clear" type="button" title="Vaciar la cola de alertas, en todos los overlays de alertas">Saltar todas</button>
+                      <span class="alert-queue-badge" data-alert-queue title="Alertas en cola en la vista previa" hidden></span>
+                    </div>
+                    <button class="btn btn-small" id="obs-preview-demo-spin" type="button" hidden>Girar de prueba</button>
+                    <span class="muted" id="obs-preview-status" aria-live="polite"></span>
+                  </div>
+                  <div class="obs-preview" id="obs-preview">
+                    <iframe id="obs-preview-frame" title="Vista previa del overlay en OBS" src="about:blank"></iframe>
+                  </div>
+                  <p class="card-note">Lienzo transparente de 1920×1080 escalado a este ancho, igual que una browser source de OBS. Los eventos de prueba se envían a la sesión abierta del canal.</p>
+                </article>
+                <article class="card">
+                  <div class="card-head"><span class="module-badge tone-indigo"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-film"></use></svg></span><h2>Escenas</h2><button class="btn btn-small" id="obs-refresh" type="button">Actualizar</button></div>
+                  <p class="card-note" id="obs-connection-note">Conecta OBS WebSocket v5 para listar y cambiar escenas.</p>
+                  <div class="scene-grid" id="obs-scenes"><p class="empty">Sin escenas.</p></div>
+                  <div class="card-actions">
+                    <button class="btn btn-primary" data-action="obs-connect" type="button">Conectar</button>
+                    <button class="btn" data-action="obs-disconnect" type="button">Desconectar</button>
+                  </div>
+                </article>
+              </div>
+              <div class="stack">
+                <article class="card">
+                  <div class="card-head"><span class="module-badge tone-azure"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-link"></use></svg></span><h2>Conexión</h2><span class="badge" id="obs-state-badge">Desconectado</span></div>
+                  <form id="obs-form" class="form">
+                    <label class="check"><input id="obs-enabled" type="checkbox" /> Activar control de OBS</label>
+                    <label>URL WebSocket<input id="obs-url" placeholder="ws://127.0.0.1:4455" /></label>
+                    <label>Contraseña<input id="obs-password" type="password" placeholder="Sin cambios" autocomplete="new-password" /></label>
+                    <label class="check"><input id="obs-clear-password" type="checkbox" /> Borrar contraseña guardada</label>
+                    <label class="check"><input id="obs-autoconnect" type="checkbox" /> Conectar al iniciar</label>
+                    <button class="btn btn-primary" type="submit">Guardar conexión</button>
+                    <p class="form-note">La contraseña se guarda cifrada por el sistema; nunca se muestra de vuelta.</p>
+                  </form>
+                </article>
+                <article class="card">
+                  <div class="card-head"><span class="module-badge tone-coral"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-external"></use></svg></span><h2>Overlays en OBS</h2></div>
+                  <p class="card-note">Ajusta los parámetros de cada overlay: la URL y la vista previa se actualizan al instante y se guardan en este equipo.</p>
+                  <div class="overlay-params" id="overlay-params"></div>
+                  <p class="card-note">Estas URLs siguen funcionando como browser sources, con o sin esta conexión.</p>
+                  <div class="url-list" id="overlay-urls"></div>
+                </article>
+              </div>
+            </div>
+          </section>
+
+          <!-- ============ ESTADÍSTICAS ============ -->
+          <section class="view" data-panel="stats">
+            <div class="grid grid-4 counters">
+              <div class="card counter"><span class="counter-label">Eventos totales</span><strong id="stats-total">0</strong><small>Todas las plataformas</small></div>
+              <div class="card counter"><span class="counter-label">Pico de espectadores</span><strong id="stats-viewers">—</strong><small>Todas las plataformas</small></div>
+              <div class="card counter"><span class="counter-label">Bits / Super Chats</span><strong id="stats-bits">0</strong><small>Twitch / YouTube</small></div>
+              <div class="card counter"><span class="counter-label">Monedas / diamantes / Kick Points</span><strong id="stats-coins">0</strong><small>TikTok / Kick</small></div>
+            </div>
+            <div class="grid grid-2">
+              <article class="card">
+                <div class="card-head"><span class="module-badge tone-violet"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-bars"></use></svg></span><h2>Actividad por plataforma</h2><span class="muted">Sesión actual</span></div>
+                <table class="table" id="stats-table">
+                  <thead>
+                    <tr>
+                      <th>Métrica</th>
+                      <th><svg class="platform-icon-header" aria-hidden="true"><use href="#icon-tiktok"></use></svg> TikTok</th>
+                      <th><svg class="platform-icon-header" aria-hidden="true"><use href="#icon-twitch"></use></svg> Twitch</th>
+                      <th><svg class="platform-icon-header" aria-hidden="true"><use href="#icon-kick"></use></svg> Kick</th>
+                      <th><svg class="platform-icon-header" aria-hidden="true"><use href="#icon-youtube"></use></svg> YouTube</th>
+                      <th>Total</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+                <p class="card-note">Solo se muestran métricas con datos reales recibidos desde que abriste la aplicación.</p>
+              </article>
+              <article class="card">
+                <div class="card-head"><span class="module-badge tone-slate"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-tags"></use></svg></span><h2>Tipos de evento</h2></div>
+                <div class="activity-bars" id="stats-bars"><p class="empty">Sin datos todavía.</p></div>
+              </article>
+            </div>
+          </section>
+
+          <!-- ============ PUNTOS ============ -->
+          <section class="view" data-panel="points">
+            <div class="grid grid-2 wide-left">
+              <article class="card">
+                <div class="card-head">
+                  <span class="module-badge tone-amber"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-trophy"></use></svg></span>
+                  <h2>Ranking</h2>
+                  <div class="platform-filter" id="points-platform-filter" role="tablist" aria-label="Filtrar por plataforma">
+                    <button class="platform-filter-btn is-active" role="tab" data-platform="" aria-selected="true">Todas</button>
+                    <button class="platform-filter-btn" role="tab" data-platform="tiktok" aria-selected="false"><svg class="platform-icon-sm" aria-hidden="true"><use href="#icon-tiktok"></use></svg> TikTok</button>
+                    <button class="platform-filter-btn" role="tab" data-platform="twitch" aria-selected="false"><svg class="platform-icon-sm" aria-hidden="true"><use href="#icon-twitch"></use></svg> Twitch</button>
+                    <button class="platform-filter-btn" role="tab" data-platform="kick" aria-selected="false"><svg class="platform-icon-sm" aria-hidden="true"><use href="#icon-kick"></use></svg> Kick</button>
+                    <button class="platform-filter-btn" role="tab" data-platform="youtube" aria-selected="false"><svg class="platform-icon-sm" aria-hidden="true"><use href="#icon-youtube"></use></svg> YouTube</button>
+                  </div>
+                </div>
+                <form class="inline-form" id="points-form">
+                  <input id="points-username" placeholder="usuario (ej. @usuario o usuario)" autocomplete="off" />
+                  <input id="points-search" type="search" maxlength="100" placeholder="Buscar espectador" autocomplete="off" />
+                  <button class="btn btn-small btn-primary" type="submit">Cargar</button>
+                </form>
+                <p class="card-note">Los puntos se guardan por plataforma y usuario (formato <code>plataforma:userId</code>) y sobreviven al reinicio. Funciona para TikTok, Twitch, Kick y YouTube.</p>
+                <div id="points-result"><p class="empty">Escribe un usuario para ver su ranking.</p></div>
+                <div class="points-controls" id="points-controls" hidden>
+                  <span class="muted" id="points-count">Mostrando 0 de 0</span>
+                  <div class="card-actions wrap">
+                    <button class="btn btn-small" id="points-more" type="button">Mostrar 25 más</button>
+                    <button class="btn btn-small" id="points-all" type="button">Mostrar todos</button>
+                    <button class="btn btn-small" id="points-less" type="button">Mostrar menos</button>
+                  </div>
+                </div>
+              </article>
+              <div class="stack">
+                <article class="card">
+                  <div class="card-head"><span class="module-badge tone-amber"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-award"></use></svg></span><h2>Reglas de puntos</h2></div>
+                  <form id="points-settings-form" class="form">
+                    <div class="form-row">
+                      <label>Por mensaje<input id="pts-per-message" type="number" min="0" max="1000" /></label>
+                      <label>Cooldown mensajes (s)<input id="pts-message-cooldown" type="number" min="0" max="86400" /></label>
+                    </div>
+                    <div class="form-row">
+                      <label>Likes por punto<input id="pts-likes" type="number" min="1" max="100000" /></label>
+                      <label>Puntos por moneda<input id="pts-per-coin" type="number" min="0" max="1000" /></label>
+                    </div>
+                    <div class="form-row">
+                      <label>Por follow<input id="pts-per-follow" type="number" min="0" max="100000" /></label>
+                      <label>Por share<input id="pts-per-share" type="number" min="0" max="100000" /></label>
+                    </div>
+                    <div class="form-row">
+                      <label>Por suscripción<input id="pts-per-subscribe" type="number" min="0" max="100000" /></label>
+                      <label>Por entrada<input id="pts-per-join" type="number" min="0" max="100000" /></label>
+                    </div>
+                    <button class="btn btn-primary" type="submit" disabled id="points-save">Guardar reglas</button>
+                  </form>
+                </article>
+                <article class="card">
+                  <div class="card-head"><span class="module-badge tone-slate"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-wrench"></use></svg></span><h2>Mantenimiento</h2></div>
+                  <p class="card-note">Reinicia el ranking del usuario cargado. Con un filtro de plataforma activo, solo se reinician los puntos de esa plataforma. Esta acción no se puede deshacer.</p>
+                  <button class="btn btn-danger" id="points-reset" type="button" disabled>Reiniciar puntos</button>
+                </article>
+              </div>
+            </div>
+          </section>
+
+          <!-- ============ INTERACTIVIDAD ============ -->
+          <section class="view" data-panel="interactividad">
+            <div class="grid grid-2 wide-left">
+              <article class="card">
+                <div class="card-head"><span class="module-badge tone-amber"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-list-checks"></use></svg></span><h2>Encuesta en vivo</h2><span class="badge" id="poll-state-badge">Sin encuesta</span></div>
+                <details class="guide-card" open>
+                  <summary class="guide-summary"><svg class="guide-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-help"></use></svg><span>Guía rápida</span><svg class="guide-chevron" viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-chevron-down"></use></svg></summary>
+                  <div class="guide-content">
+                    <h4>¿Qué hace?</h4>
+                    <p>Crea encuestas en tiempo real que el chat vota respondiendo con el número de la opción o su palabra clave. Los resultados se actualizan en directo en el overlay.</p>
+                    <h4>Plataformas compatibles</h4>
+                    <p>Funciona en <strong>TikTok, Twitch, Kick y YouTube</strong> simultáneamente. Los votos se cuentan desde el chat unificado multiplataforma.</p>
+                    <h4>Ejemplos listos para usar</h4>
+                    <ul>
+                      <li><strong>«¿Qué juego sigue?»</strong> — Opciones: 1) Minecraft · 2) Valorant · 3) Just Chatting. El chat vota con «1», «2» o «3».</li>
+                      <li><strong>«Mejor momento del directo»</strong> — Opciones: «inicio», «mitad», «final», «raid». Votos por palabra clave.</li>
+                      <li><strong>«¿Hacemos giveaway al final?»</strong> — Opciones: «Sí, quiero» / «No, gracias». Duración 30s para decisión rápida.</li>
+                    </ul>
+                    <h4>Comandos</h4>
+                    <p>El chat vota respondiendo con el <strong>número</strong> (1–6) o la <strong>palabra clave</strong> de la opción. No hay prefijo de comando.</p>
+                  </div>
+                </details>
+                <p class="card-note" id="poll-status" aria-live="polite">Crea una encuesta y el chat vota respondiendo con el número o la palabra clave. El overlay se actualiza solo.</p>
+                <form id="poll-form" class="form">
+                  <label>Pregunta<input id="poll-question" maxlength="200" placeholder="¿Qué juego jugamos hoy?" autocomplete="off" required /></label>
+                  <div id="poll-options">
+                    <div class="form-row poll-option-row">
+                      <input class="poll-option-key" maxlength="16" placeholder="clave (opcional)" autocomplete="off" />
+                      <input class="poll-option-label" maxlength="80" placeholder="Texto de la opción" autocomplete="off" required />
+                    </div>
+                    <div class="form-row poll-option-row">
+                      <input class="poll-option-key" maxlength="16" placeholder="clave (opcional)" autocomplete="off" />
+                      <input class="poll-option-label" maxlength="80" placeholder="Texto de la opción" autocomplete="off" required />
+                    </div>
+                  </div>
+                  <div class="form-row">
+                    <label>Duración (s, 0 = sin límite)<input id="poll-duration" type="number" min="0" max="3600" value="60" /></label>
+                  </div>
+                  <div class="card-actions wrap">
+                    <button class="btn btn-small" id="poll-add-option" type="button">Añadir opción</button>
+                    <button class="btn btn-primary" id="poll-start" type="submit">Crear e iniciar</button>
+                    <button class="btn" id="poll-close" type="button" disabled>Cerrar y anunciar</button>
+                    <button class="btn btn-danger" id="poll-clear" type="button" disabled>Ocultar</button>
+                  </div>
+                  <p class="form-note">Entre 2 y 6 opciones. Sin clave se usa el número (1, 2, 3...).</p>
+                </form>
+              </article>
+              <div class="stack">
+                <article class="card">
+                  <div class="card-head"><span class="module-badge tone-violet"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-wheel"></use></svg></span><h2>Ruleta</h2><span class="badge" id="wheel-count-badge">0 segmentos</span></div>
+                  <details class="guide-card" open>
+                    <summary class="guide-summary"><svg class="guide-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-help"></use></svg><span>Guía rápida</span><svg class="guide-chevron" viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-chevron-down"></use></svg></summary>
+                    <div class="guide-content">
+                      <h4>¿Qué hace?</h4>
+                      <p>Una ruleta configurable con segmentos de distinto peso. Al girar, el servidor selecciona un ganador según la probabilidad de cada segmento y puede ejecutar acciones (sonido, TTS, regla, etc.).</p>
+                      <h4>Plataformas compatibles</h4>
+                      <p>El giro se anuncia en <strong>TikTok, Twitch, Kick y YouTube</strong>. Los segmentos pueden tener TTS, sonido, media, regla o webhook.</p>
+                      <h4>Ejemplos listos para usar</h4>
+                      <ul>
+                        <li><strong>«Ruleta de retos al llegar a meta»</strong> — Segmentos: «Bailar 30s» (peso 3), «Cantar» (2), «Beber agua» (5), «Cambio de juego» (1).</li>
+                        <li><strong>«Sorteo de suscriptores»</strong> — Segmentos: «1 sub» (peso 10), «3 subs» (3), «10 subs» (1). Solo suscriptores pueden girar (configurable en segmento).</li>
+                        <li><strong>«Castigo aleatorio por fallar»</strong> — Segmentos: «Flexiones» (4), «Pregunta picante» (3), «Sonido de susto» (3), «Salvado» (5).</li>
+                      </ul>
+                      <h4>Activación</h4>
+                      <p>Botón «Girar ruleta» manual, o automático al canjear una recompensa con «Girar la ruleta al canjear» activado.</p>
+                    </div>
+                  </details>
+                  <div id="wheel-segments"><p class="empty">Sin segmentos. Añade premios y castigos antes de girar.</p></div>
+                  <div class="card-actions wrap">
+                    <button class="btn btn-small" id="wheel-add-segment" type="button">Añadir segmento</button>
+                    <button class="btn btn-primary" id="wheel-save" type="button">Guardar ruleta</button>
+                    <button class="btn" id="wheel-spin" type="button">Girar ruleta</button>
+                  </div>
+                  <p class="form-note" id="wheel-note" aria-live="polite">El ganador se calcula en el servidor según el peso de cada segmento.</p>
+                </article>
+              </div>
+            </div>
+            <div class="grid grid-2">
+              <article class="card">
+                <div class="card-head"><span class="module-badge tone-amber"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-shop"></use></svg></span><h2>Tienda de canjes</h2><span class="badge" id="reward-count-badge">0 recompensas</span></div>
+                <details class="guide-card" open>
+                  <summary class="guide-summary"><svg class="guide-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-help"></use></svg><span>Guía rápida</span><svg class="guide-chevron" viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-chevron-down"></use></svg></summary>
+                  <div class="guide-content">
+                    <h4>¿Qué hace?</h4>
+                    <p>Permite a los espectadores canjear recompensas usando sus puntos del ranking. El coste se descuenta atómicamente (nunca negativo) y puede disparar TTS, sonido, ruleta o webhook.</p>
+                    <h4>Plataformas compatibles</h4>
+                    <p>Los canjes funcionan via chat en <strong>TikTok, Twitch, Kick y YouTube</strong> usando <code>!canjear &lt;nombre&gt;</code> o el comando personalizado de la recompensa (ej. <code>!juego</code>). Los puntos son por plataforma (TikTok, Twitch, Kick, YouTube separados).</p>
+                    <h4>Ejemplos listos para usar</h4>
+                    <ul>
+                      <li><strong>«Saludo VIP»</strong> — Coste 500 pts. Comando <code>!saludo</code>. TTS: «¡Bienvenido VIP {nickname}!». Sonido: fanfarria.</li>
+                      <li><strong>«Sonido de susto»</strong> — Coste 200 pts. Comando <code>!susto</code>. Sonido: jumpscare. Cooldown 60s.</li>
+                      <li><strong>«Elegir el siguiente juego»</strong> — Coste 1000 pts. Comando <code>!juego</code>. TTS: «{nickname} elige: {title}». Gira ruleta con opciones de juegos.</li>
+                    </ul>
+                    <h4>Comandos</h4>
+                    <p>El chat canjea con <code>!canjear &lt;título o comando&gt;</code>. Ejemplos: <code>!canjear Saludo VIP</code>, <code>!saludo</code>, <code>!canjear 500</code> (si el título empieza por número).</p>
+                  </div>
+                </details>
+                <p class="card-note">El chat canjea con <code>!canjear &lt;nombre&gt;</code> (o el comando de la recompensa). Descuenta puntos del ranking de forma atómica.</p>
+                <div class="reward-list" id="reward-list"><p class="empty">Sin recompensas todavía.</p></div>
+                <form id="reward-form" class="form">
+                  <input type="hidden" id="reward-editing" />
+                  <div class="form-row">
+                    <label>Título<input id="reward-title" maxlength="60" placeholder="Elegir el juego" autocomplete="off" required /></label>
+                    <label>Coste (puntos)<input id="reward-cost" type="number" min="1" max="1000000" value="100" required /></label>
+                  </div>
+                  <div class="form-row">
+                    <label>Comando (sin !)<input id="reward-command" maxlength="16" placeholder="juego" autocomplete="off" /></label>
+                    <label>Palabra clave<input id="reward-keyword" maxlength="16" placeholder="copa" autocomplete="off" /></label>
+                  </div>
+                  <div class="form-row">
+                    <label>Cooldown (s)<input id="reward-cooldown" type="number" min="0" max="86400" value="0" /></label>
+                    <label>Plantilla TTS<input id="reward-tts" maxlength="200" placeholder="¡{nickname} canjeó {title}!" autocomplete="off" /></label>
+                  </div>
+                  <label class="check"><input id="reward-enabled" type="checkbox" checked /> Habilitada</label>
+                  <label class="check"><input id="reward-spin" type="checkbox" /> Girar la ruleta al canjear</label>
+                  <div class="card-actions wrap">
+                    <button class="btn btn-primary" type="submit">Guardar recompensa</button>
+                    <button class="btn" id="reward-cancel" type="button" hidden>Cancelar edición</button>
+                  </div>
+                </form>
+              </article>
+              <article class="card">
+                <div class="card-head"><span class="module-badge tone-slate"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-receipt"></use></svg></span><h2>Historial de canjes</h2></div>
+                <table class="table" id="reward-history">
+                  <thead><tr><th>Cuándo</th><th>Espectador</th><th>Recompensa</th><th>Puntos</th></tr></thead>
+                  <tbody></tbody>
+                </table>
+                <p class="empty" id="reward-history-empty">Todavía nadie ha canjeado nada.</p>
+              </article>
+            </div>
+          </section>
+
+          <!-- ============ CONFIGURACIÓN ============ -->
+          <section class="view" data-panel="config">
+            <div class="config-layout">
+              <nav class="config-tabs" id="config-tabs" aria-label="Configuración">
+                <button class="is-active" data-config-tab="cuentas" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-user"></use></svg>Cuentas</button>
+                <button data-config-tab="conexiones" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-link"></use></svg>Conexiones</button>
+                <button data-config-tab="apariencia" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-palette"></use></svg>Apariencia</button>
+                <button data-config-tab="chat" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-chat"></use></svg>Chat</button>
+                <button data-config-tab="alertas" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-bell"></use></svg>Alertas</button>
+                <button data-config-tab="audio" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-volume"></use></svg>Audio</button>
+                <button data-config-tab="obs" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-video"></use></svg>OBS</button>
+                <button data-config-tab="estadisticas" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-bars"></use></svg>Estadísticas</button>
+                <button data-config-tab="almacenamiento" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-hard-drive"></use></svg>Almacenamiento</button>
+                <button data-config-tab="actualizaciones" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-refresh"></use></svg>Actualizaciones</button>
+              </nav>
+              <div class="config-panels">
+                <article class="card config-panel is-active" data-config-panel="cuentas">
+                  <h2><span class="module-badge tone-azure"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-user"></use></svg></span>Cuentas</h2>
+                  <form id="tiktok-form" class="form">
+                    <label>Canal de TikTok<input id="tiktok-username" placeholder="@usuario o URL de LIVE" autocomplete="off" /></label>
+                    <div class="card-actions">
+                      <button class="btn btn-primary" type="submit">Conectar TikTok</button>
+                      <button class="btn" type="button" data-action="tiktok-disconnect">Desconectar</button>
+                    </div>
+                    <p class="form-note">TikTok LIVE es de solo lectura en esta aplicación: recibe eventos, no envía chat.</p>
+                  </form>
+                  <hr />
+                  <h2><span class="platform-badge pb-twitch"><svg class="pb-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-twitch"></use></svg></span>Twitch</h2>
+                  <form id="twitch-form" class="form">
+                    <label>Client ID (aplicación pública)<input id="twitch-client-id" maxlength="64" placeholder="Client ID de dev.twitch.tv" autocomplete="off" /></label>
+                    <label>Canal a leer<input id="twitch-channel" maxlength="64" placeholder="tu canal; vacío = cuenta autorizada" autocomplete="off" /></label>
+                    <label class="check"><input id="twitch-enabled" type="checkbox" /> Activar integración de Twitch</label>
+                    <label class="check"><input id="twitch-autoconnect" type="checkbox" /> Conectar al iniciar</label>
+                    <div class="card-actions wrap">
+                      <button class="btn btn-primary" type="submit">Guardar</button>
+                      <button class="btn" type="button" id="twitch-authorize">Autorizar cuenta</button>
+                      <button class="btn" type="button" data-action="twitch-connect">Conectar</button>
+                      <button class="btn" type="button" data-action="twitch-disconnect">Desconectar</button>
+                      <button class="btn btn-danger" type="button" id="twitch-logout">Cerrar sesión</button>
+                    </div>
+                    <p class="form-note" id="twitch-account-note">Sin cuenta autorizada.</p>
+                  </form>
+                  <hr />
+                  <h2><span class="platform-badge pb-kick"><svg class="pb-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-kick"></use></svg></span>Kick</h2>
+                  <form id="kick-form" class="form">
+                    <label>Canal / Slug<input id="kick-channel" maxlength="64" placeholder="nombre del canal en kick.com" autocomplete="off" /></label>
+                    <label class="check"><input id="kick-enabled" type="checkbox" /> Activar conector de Kick</label>
+                    <label class="check"><input id="kick-autoconnect" type="checkbox" /> Conectar al iniciar</label>
+                    <div class="card-actions wrap">
+                      <button class="btn btn-primary" type="submit">Guardar</button>
+                      <button class="btn" type="button" data-action="kick-connect">Conectar</button>
+                      <button class="btn" type="button" data-action="kick-disconnect">Desconectar</button>
+                    </div>
+                    <p class="form-note">Kick es de solo lectura: se usa su API pública y el canal Pusher del chat.</p>
+                  </form>
+                  <hr />
+                  <h2><span class="platform-badge pb-youtube"><svg class="pb-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-youtube"></use></svg></span>YouTube Live</h2>
+                  <form id="youtube-form" class="form">
+                    <label>URL o ID del directo<input id="youtube-source" maxlength="300" placeholder="youtube.com/watch?v=…, youtu.be/… o @handle/live" autocomplete="off" /></label>
+                    <label class="check"><input id="youtube-enabled" type="checkbox" /> Activar conector de YouTube</label>
+                    <label class="check"><input id="youtube-autoconnect" type="checkbox" /> Conectar al iniciar</label>
+                    <div class="card-actions wrap">
+                      <button class="btn btn-primary" type="submit">Guardar</button>
+                      <button class="btn" type="button" data-action="youtube-connect">Conectar</button>
+                      <button class="btn" type="button" data-action="youtube-disconnect">Desconectar</button>
+                    </div>
+                    <p class="form-note">Se consulta el chat público del directo (InnerTube) con sondeo ligero. No requiere cuenta de Google.</p>
+                  </form>
+                </article>
+
+                <article class="card config-panel" data-config-panel="conexiones">
+                  <h2><span class="module-badge tone-azure"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-link"></use></svg></span>Estado de conexiones</h2>
+                  <div class="connection-list" id="connection-list"></div>
+                  <p class="form-note">Cada plataforma se reconecta por separado. Un fallo de Twitch no detiene TikTok.</p>
+                </article>
+
+                <article class="card config-panel" data-config-panel="apariencia">
+                  <h2><span class="module-badge tone-violet"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-palette"></use></svg></span>Apariencia</h2>
+                  <p class="card-note">Se guarda en este equipo y no afecta a los overlays de OBS.</p>
+                  <div class="form">
+                    <span class="label">Color de acento</span>
+                    <div class="swatches" id="accent-swatches">
+                      <button class="swatch violet is-active" data-accent="violet" type="button" aria-label="Violeta"></button>
+                      <button class="swatch cyan" data-accent="cyan" type="button" aria-label="Cian"></button>
+                      <button class="swatch red" data-accent="red" type="button" aria-label="Rojo"></button>
+                      <button class="swatch green" data-accent="green" type="button" aria-label="Verde"></button>
+                    </div>
+                    <label class="check"><input id="appearance-compact" type="checkbox" /> Modo compacto del chat</label>
+                    <label class="check"><input id="appearance-timestamps" type="checkbox" /> Mostrar hora en los mensajes</label>
+                  </div>
+                </article>
+
+                <article class="card config-panel" data-config-panel="chat">
+                  <h2><span class="module-badge tone-azure"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-chat"></use></svg></span>Chat</h2>
+                  <form id="chat-settings-form" class="form">
+                    <label>Mensajes en historial<input id="chat-history" type="number" min="100" max="5000" step="100" /></label>
+                    <label class="check"><input id="chat-autoscroll" type="checkbox" /> Desplazamiento automático</label>
+                    <label class="check"><input id="chat-show-joins" type="checkbox" /> Mostrar entradas al canal</label>
+                    <label class="check"><input id="chat-show-viewers" type="checkbox" /> Mostrar recuento de espectadores</label>
+                    <label class="check"><input id="chat-timestamps" type="checkbox" /> Mostrar hora</label>
+                    <label class="check"><input id="chat-compact" type="checkbox" /> Modo compacto</label>
+                    <button class="btn btn-primary" type="submit">Guardar chat</button>
+                  </form>
+                </article>
+
+                <article class="card config-panel" data-config-panel="alertas">
+                  <h2><span class="module-badge tone-amber"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-bell"></use></svg></span>Alertas</h2>
+                  <p class="card-note">Las reglas TikTok existentes siguen en el editor clásico. Las reglas unificadas de Twitch se editan en la sección Alertas y eventos.</p>
+                  <div class="card-actions wrap">
+                    <button class="btn" data-goto="alertas" type="button">Abrir Alertas y eventos</button>
+                    <a class="btn" href="/actions.html" target="_blank" rel="noopener">Editor clásico</a>
+                    <a class="btn" href="/settings.html" target="_blank" rel="noopener">Ajustes clásicos</a>
+                  </div>
+                </article>
+
+                <article class="card config-panel" data-config-panel="audio">
+                  <h2><span class="module-badge tone-emerald"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-volume"></use></svg></span>Audio</h2>
+                  <p class="card-note">El reproductor oculto del escritorio ejecuta sonidos y TTS de las reglas. Los navegadores de OBS también pueden reproducir alertas.</p>
+                  <div class="url-list" id="audio-links"></div>
+                  <div class="card-actions wrap">
+                    <a class="btn" href="/overlays/alerts.html" target="_blank" rel="noopener">Overlay de alertas</a>
+                    <a class="btn" href="/media.html" target="_blank" rel="noopener">Sonidos y medios</a>
+                  </div>
+                </article>
+
+                <article class="card config-panel" data-config-panel="obs">
+                  <h2><span class="module-badge tone-indigo"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-video"></use></svg></span>OBS</h2>
+                  <p class="card-note">La conexión se configura en la sección OBS Studio para ver escenas y probar cambios.</p>
+                  <button class="btn btn-primary" data-goto="obs" type="button">Abrir OBS Studio</button>
+                </article>
+
+                <article class="card config-panel" data-config-panel="estadisticas">
+                  <h2><span class="module-badge tone-violet"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-bars"></use></svg></span>Estadísticas</h2>
+                  <p class="card-note">Los datos se calculan con los eventos recibidos en esta sesión. Las estadísticas originales de TikTok se reinician por stream, igual que en TikLive.</p>
+                  <button class="btn btn-primary" data-goto="stats" type="button">Ver estadísticas</button>
+                </article>
+
+                <article class="card config-panel" data-config-panel="almacenamiento">
+                  <h2><span class="module-badge tone-slate"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-hard-drive"></use></svg></span>Almacenamiento</h2>
+                  <p class="card-note">Reglas, medios, puntos y ajustes viven en la carpeta de datos de la aplicación. Los tokens de Twitch se guardan cifrados y nunca se muestran.</p>
+                  <div class="card-actions wrap">
+                    <button class="btn" id="download-settings" type="button">Descargar ajustes (JSON)</button>
+                    <a class="btn" href="/settings.html" target="_blank" rel="noopener">Ajustes originales</a>
+                  </div>
+                  <hr />
+                  <h2><span class="module-badge tone-coral"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-cloud-download"></use></svg></span>Respaldo y restauración</h2>
+                  <p class="card-note">Exporta un <code>.zip</code> portable con ajustes, reglas, contadores, soundboard, ruleta, recompensas, puntos, audios y overlays personalizados. Al importar se crea automáticamente una copia de seguridad previa en el servidor.</p>
+                  <div class="card-actions wrap">
+                    <button class="btn btn-primary" id="backup-export" type="button">Exportar respaldo (.zip)</button>
+                    <button class="btn" id="backup-import" type="button">Importar respaldo (.zip)</button>
+                    <input id="backup-file" type="file" accept=".zip,application/zip" hidden />
+                  </div>
+                  <p class="save-state" id="backup-note" role="status" aria-live="polite" hidden></p>
+                </article>
+
+                <article class="card config-panel" data-config-panel="actualizaciones">
+                  <h2><span class="module-badge tone-indigo"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-refresh"></use></svg></span>Actualizaciones</h2>
+                  <div id="updates-panel"><p class="card-note">Las actualizaciones solo están disponibles en la aplicación de escritorio.</p></div>
+                </article>
+              </div>
+            </div>
+          </section>
+        </main>
+      </div>
+    </div>
+
+    <dialog id="overlay-code-modal" class="dialog dialog-code">
+      <form method="dialog"><button class="dialog-close" aria-label="Cerrar">×</button></form>
+      <div class="code-modal-head">
+        <h2 id="overlay-code-title"><span class="module-badge tone-coral"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-code"></use></svg></span>Personalizar overlay</h2>
+        <span class="badge" id="overlay-code-state" data-state="disabled">Original</span>
+      </div>
+      <div class="code-modal-bar">
+        <div class="segmented" id="overlay-code-tabs" role="group" aria-label="Archivo del overlay">
+          <button class="is-active" data-lang="html" type="button">HTML</button>
+          <button data-lang="css" type="button">CSS</button>
+          <button data-lang="js" type="button">JS</button>
+        </div>
+        <span class="code-file" id="overlay-code-file"></span>
+      </div>
+      <textarea
+        class="code-editor"
+        id="overlay-code-editor"
+        spellcheck="false"
+        autocomplete="off"
+        autocapitalize="off"
+        wrap="off"
+        aria-label="Código del overlay"
+      ></textarea>
+      <p class="form-note">
+        El CSS y el JS se inyectan en sus bloques originales del documento, así el overlay sigue
+        conectado a <code>/tiklive.js</code> y admite los parámetros de la URL. Guardar actualiza la vista previa al instante.
+      </p>
+      <div class="card-actions wrap">
+        <button class="btn btn-primary" id="overlay-code-save" type="button">Guardar y previsualizar</button>
+        <button class="btn btn-danger" id="overlay-code-restore" type="button">Restaurar original</button>
+        <button class="btn" id="overlay-code-dismiss" type="button">Cerrar</button>
+      </div>
+    </dialog>
+
+    <dialog id="auth-dialog" class="dialog">
+      <form method="dialog"><button class="dialog-close" aria-label="Cerrar">×</button></form>
+      <h2><span class="platform-badge pb-twitch"><svg class="pb-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-twitch"></use></svg></span>Autorizar Twitch</h2>
+      <p>Abre Twitch, inicia sesión y escribe este código:</p>
+      <div class="device-code" id="device-code">————</div>
+      <button class="btn btn-primary" id="auth-open" type="button">Abrir Twitch</button>
+      <p class="form-note" id="auth-status">Esperando autorización…</p>
+    </dialog>
+
+    <div class="toast-stack" id="toasts" aria-live="polite"></div>
+    <script src="/app/multichat.js" defer></script>
+  </body>
+</html>

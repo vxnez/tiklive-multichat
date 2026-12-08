@@ -1,0 +1,366 @@
+<!doctype html>
+<!--
+  Prize/punishment wheel, driven by the multichat server.
+    http://localhost:8080/overlays/wheel.html
+  Reads GET /api/wheel on load, then `wheel.spin` messages from /ws/multichat.
+  The winner is decided by the server (weighted); this overlay only animates the
+  exact angle it reports, so every open instance lands on the same segment.
+  Hides itself when no segments are configured; the result banner hides on its own.
+  Options:
+    &demo=1      spin a sample wheel locally (no server needed)
+    &size=360    wheel diameter in px, 200-560    (default 360)
+    &hold=5      seconds the winner banner stays, 0 = keep  (default 5)
+    &turns=4     full rotations before landing, 1-9 (default 4)
+    &label=Ruleta  caption above the wheel (empty hides it)
+    &token=…     if the server requires one
+-->
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>tiklive wheel</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: transparent;
+        font-family:
+          system-ui,
+          -apple-system,
+          "Segoe UI",
+          sans-serif;
+        color: #fff;
+      }
+      .wheel {
+        position: fixed;
+        inset: 16px auto auto 16px;
+        width: var(--w, 360px);
+        text-align: center;
+        transition: opacity 0.35s ease;
+      }
+      .wheel.hidden {
+        opacity: 0;
+        pointer-events: none;
+      }
+      .wheel.gone {
+        display: none;
+      }
+      .caption {
+        font-weight: 800;
+        font-size: 20px;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        margin: 0 0 10px;
+        text-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+      }
+      .caption.gone {
+        display: none;
+      }
+      .stage {
+        position: relative;
+        width: var(--w, 360px);
+        height: var(--w, 360px);
+        margin: 0 auto;
+      }
+      canvas {
+        width: 100%;
+        height: 100%;
+        display: block;
+        border-radius: 50%;
+        box-shadow:
+          0 0 0 8px rgba(16, 16, 22, 0.85),
+          0 14px 40px rgba(0, 0, 0, 0.4);
+      }
+      .pointer {
+        position: absolute;
+        top: -14px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 0;
+        height: 0;
+        border-left: 14px solid transparent;
+        border-right: 14px solid transparent;
+        border-top: 26px solid #ff4f8b;
+        filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.5));
+        z-index: 2;
+      }
+      .hub {
+        position: absolute;
+        inset: 50% auto auto 50%;
+        transform: translate(-50%, -50%);
+        width: 14%;
+        height: 14%;
+        border-radius: 50%;
+        background: radial-gradient(circle at 35% 30%, #3a3a46, #14141a 70%);
+        box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.18);
+        z-index: 1;
+      }
+      .banner {
+        margin: 14px auto 0;
+        max-width: calc(var(--w, 360px) + 60px);
+        padding: 10px 16px;
+        border-radius: 14px;
+        background: rgba(16, 16, 22, 0.85);
+        font-weight: 800;
+        font-size: 20px;
+        box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
+        opacity: 0;
+        transform: translateY(8px) scale(0.96);
+        transition:
+          opacity 0.3s ease,
+          transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+      }
+      .banner.show {
+        opacity: 1;
+        transform: none;
+      }
+      .banner.gone {
+        display: none;
+      }
+      .banner small {
+        display: block;
+        font-size: 12px;
+        font-weight: 600;
+        opacity: 0.7;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wheel hidden gone" id="wheel">
+      <div class="caption" id="caption"></div>
+      <div class="stage">
+        <div class="pointer"></div>
+        <canvas id="canvas"></canvas>
+        <div class="hub"></div>
+      </div>
+      <div class="banner gone" id="banner"><small>Result</small><span id="winner"></span></div>
+    </div>
+    <script type="module">
+      const params = new URLSearchParams(location.search);
+      const demo = params.get("demo") === "1";
+      const size = Math.min(560, Math.max(200, Number(params.get("size")) || 360));
+      const hold = Math.min(600, Math.max(0, Number(params.get("hold") ?? 5) || 0));
+      const turns = Math.min(9, Math.max(1, Number(params.get("turns")) || 4));
+      const captionText = params.get("label") !== null ? params.get("label") : "Ruleta";
+
+      const card = document.getElementById("wheel");
+      const caption = document.getElementById("caption");
+      const canvas = document.getElementById("canvas");
+      const banner = document.getElementById("banner");
+      const winnerEl = document.getElementById("winner");
+      card.style.setProperty("--w", `${size}px`);
+      if (captionText) caption.textContent = captionText;
+      else caption.classList.add("gone");
+
+      const PALETTE = ["#e5484d", "#3e63dd", "#30a46c", "#f5ae99", "#8e4ec6", "#0091ff"];
+      let segments = [];
+      let rotation = 0; // degrees, clockwise, accumulated
+      let animating = false;
+      let bannerTimer;
+
+      function draw() {
+        const ratio = window.devicePixelRatio || 1;
+        const px = Math.round(size * ratio);
+        canvas.width = px;
+        canvas.height = px;
+        const ctx = canvas.getContext("2d");
+        ctx.clearRect(0, 0, px, px);
+        if (segments.length === 0) return;
+        const total = segments.reduce((sum, segment) => sum + (segment.weight || 1), 0);
+        const radius = px / 2;
+        // Segment arcs start at the pointer (12 o'clock) and grow clockwise,
+        // matching the server's angleDeg convention.
+        let angle = -Math.PI / 2;
+        segments.forEach((segment, index) => {
+          const sweep = ((segment.weight || 1) / total) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.moveTo(radius, radius);
+          ctx.arc(radius, radius, radius - 2, angle, angle + sweep);
+          ctx.closePath();
+          ctx.fillStyle = segment.color || PALETTE[index % PALETTE.length];
+          ctx.fill();
+          ctx.strokeStyle = "rgba(16,16,22,0.55)";
+          ctx.lineWidth = Math.max(1.5, radius * 0.012);
+          ctx.stroke();
+          // Label along the arc middle, kept upright-ish and truncated.
+          const middle = angle + sweep / 2;
+          ctx.save();
+          ctx.translate(radius, radius);
+          ctx.rotate(middle);
+          let flip = false;
+          if (middle > Math.PI / 2 && middle < (3 * Math.PI) / 2) {
+            ctx.rotate(Math.PI);
+            flip = true;
+          }
+          let label = segment.label ?? "";
+          const font = Math.max(10, Math.round(radius * (segments.length > 8 ? 0.07 : 0.085)));
+          ctx.font = `700 ${font}px system-ui, sans-serif`;
+          ctx.textAlign = "right";
+          ctx.textBaseline = "middle";
+          const max = radius * 0.74;
+          while (label.length > 1 && ctx.measureText(label).width > max) label = `${label.slice(0, -2)}…`;
+          ctx.fillStyle = "rgba(0,0,0,0.4)";
+          ctx.fillText(label, flip ? -radius * 0.14 + 1 : radius - 10 + 1, 1);
+          ctx.fillStyle = "#fff";
+          ctx.fillText(label, flip ? -radius * 0.14 : radius - 10, 0);
+          ctx.restore();
+          angle += sweep;
+        });
+      }
+
+      function setSegments(next) {
+        segments = next;
+        draw();
+        if (segments.length === 0) hideCard();
+        else card.classList.remove("gone", "hidden");
+      }
+
+      function hideCard() {
+        card.classList.add("hidden");
+        setTimeout(() => {
+          if (segments.length === 0) card.classList.add("gone");
+        }, 400);
+      }
+
+      const easeOutQuart = (t) => 1 - Math.pow(1 - t, 4);
+
+      function spin(spinInfo) {
+        if (Array.isArray(spinInfo.segments) && spinInfo.segments.length > 0) {
+          const changed = JSON.stringify(spinInfo.segments) !== JSON.stringify(segments);
+          setSegments(spinInfo.segments);
+          if (changed) draw();
+        } else if (segments.length === 0) {
+          return;
+        }
+        const duration = Math.max(500, Number(spinInfo.durationMs) || 5000);
+        // Land the winning arc center (angleDeg clockwise from the pointer) under the pointer.
+        const desired = (360 - (Number(spinInfo.angleDeg) || 0)) % 360;
+        const current = ((rotation % 360) + 360) % 360;
+        const delta = (((desired - current) % 360) + 360) % 360;
+        const from = rotation;
+        const to = rotation + delta + 360 * turns;
+        const start = performance.now();
+        banner.classList.remove("show");
+        animating = true;
+        const frame = (now) => {
+          const t = Math.min(1, (now - start) / duration);
+          rotation = from + (to - from) * easeOutQuart(t);
+          canvas.style.transform = `rotate(${rotation}deg)`;
+          if (t < 1) {
+            requestAnimationFrame(frame);
+            return;
+          }
+          animating = false;
+          const winner =
+            segments.find((segment) => segment.id === spinInfo.winnerId) ?? segments[spinInfo.winnerIndex];
+          showResult(winner ? winner.label : "Done");
+        };
+        requestAnimationFrame(frame);
+      }
+
+      function showResult(label) {
+        clearTimeout(bannerTimer);
+        winnerEl.textContent = label;
+        banner.classList.remove("gone");
+        requestAnimationFrame(() => banner.classList.add("show"));
+        if (hold > 0) {
+          bannerTimer = setTimeout(() => {
+            banner.classList.remove("show");
+            banner.classList.add("gone");
+          }, hold * 1000);
+        }
+      }
+
+      const withToken = (url) => {
+        const token = params.get("token");
+        if (!token) return url;
+        const target = new URL(url, location.origin);
+        target.searchParams.set("token", token);
+        return target.toString();
+      };
+
+      if (demo) {
+        setSegments([
+          { id: "d1", label: "Micro 5 min", weight: 3, color: "#e5484d" },
+          { id: "d2", label: "Canción a petición", weight: 2, color: "#3e63dd" },
+          { id: "d3", label: "Silly hat", weight: 2, color: "#30a46c" },
+          { id: "d4", label: "Revista del chat", weight: 1, color: "#f5ae99" },
+          { id: "d5", label: "10 sentadillas", weight: 2, color: "#8e4ec6" },
+          { id: "d6", label: "Duplo random", weight: 1, color: "#0091ff" },
+        ]);
+        const spinRandom = () => {
+          if (animating || segments.length === 0) return;
+          const total = segments.reduce((sum, segment) => sum + segment.weight, 0);
+          let target = Math.random() * total;
+          let index = 0;
+          for (let i = 0; i < segments.length; i += 1) {
+            target -= segments[i].weight;
+            if (target <= 0) {
+              index = i;
+              break;
+            }
+          }
+          const segment = segments[index];
+          const weights = segments.map((s) => s.weight);
+          const before = weights.slice(0, index).reduce((sum, w) => sum + w, 0);
+          const arc = (segment.weight / total) * 360;
+          spin({
+            winnerId: segment.id,
+            winnerIndex: index,
+            angleDeg: (before / total) * 360 + arc * (0.15 + 0.7 * Math.random()),
+            durationMs: 4500,
+          });
+        };
+        // One automatic demo spin so the preview looks alive, then the dashboard's
+        // "Girar de prueba" button can trigger more spins over postMessage.
+        setTimeout(spinRandom, 1200);
+        window.addEventListener("message", (event) => {
+          if (event.origin !== location.origin) return;
+          const data = event.data;
+          if (!data || data.source !== "tiklive:overlay-demo") return;
+          if (data.overlay !== "wheel" || data.action !== "spin") return;
+          spinRandom();
+        });
+      } else {
+        fetch(withToken("/api/wheel"))
+          .then((response) => (response.ok ? response.json() : { segments: [] }))
+          .then((body) => {
+            if (Array.isArray(body.segments) && body.segments.length > 0) setSegments(body.segments);
+            else hideCard();
+          })
+          .catch(() => hideCard());
+
+        (function connect() {
+          let socket;
+          try {
+            const scheme = location.protocol === "https:" ? "wss:" : "ws:";
+            socket = new WebSocket(withToken(`${scheme}//${location.host}/ws/multichat`));
+          } catch {
+            return;
+          }
+          socket.addEventListener("message", (event) => {
+            let message;
+            try {
+              message = JSON.parse(event.data);
+            } catch {
+              return;
+            }
+            if (message.type === "wheel.spin" && message.spin) spin(message.spin);
+          });
+          socket.addEventListener("open", () => {
+            // Re-sync the segment list after a reconnect (spins could have been missed).
+            fetch(withToken("/api/wheel"))
+              .then((response) => (response.ok ? response.json() : { segments: [] }))
+              .then((body) => {
+                if (Array.isArray(body.segments)) setSegments(body.segments);
+              })
+              .catch(() => {});
+          });
+          socket.addEventListener("error", () => socket.close());
+          socket.addEventListener("close", () => setTimeout(connect, 3000));
+        })();
+      }
+    </script>
+  </body>
+</html>

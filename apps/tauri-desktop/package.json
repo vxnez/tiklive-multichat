@@ -1,0 +1,16 @@
+{
+  "name": "@tiklive/tauri-desktop",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Tauri v2 desktop shell for tiklive: Bun server sidecar, system tray and native soundboard shortcuts",
+  "scripts": {
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "typecheck": "echo 'no TypeScript in this workspace (Rust shell only)' && exit 0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.0.0"
+  }
+}

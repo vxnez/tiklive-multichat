@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <!-- TikLive Multichat (fork) — emblema: burbujas de chat multipunto + señal en vivo. Colores solidos, sin degradados. -->
+  <rect width="512" height="512" rx="112" fill="#0b0e13"/>
+  <!-- Senal de directo (esquina superior derecha) -->
+  <path d="M296 128A96 96 0 0 1 392 32" fill="none" stroke="#9146ff" stroke-width="28" stroke-linecap="round"/>
+  <path d="M322 128a70 70 0 0 1 70-70" fill="none" stroke="#53fc18" stroke-width="28" stroke-linecap="round"/>
+  <circle cx="388" cy="124" r="26" fill="#ff0050"/>
+  <!-- Burbuja principal de chat -->
+  <path d="M120 348v60l58-60z" fill="#00f2ea" stroke="#0b0e13" stroke-width="12"/>
+  <rect x="84" y="176" width="248" height="176" rx="44" fill="#00f2ea" stroke="#0b0e13" stroke-width="12"/>
+  <circle cx="148" cy="264" r="20" fill="#071011"/>
+  <circle cx="208" cy="264" r="20" fill="#071011"/>
+  <circle cx="268" cy="264" r="20" fill="#071011"/>
+  <!-- Burbuja secundaria (multichat) -->
+  <path d="M404 436v40l-44-40z" fill="#ff0050" stroke="#0b0e13" stroke-width="12"/>
+  <rect x="252" y="308" width="196" height="132" rx="38" fill="#ff0050" stroke="#0b0e13" stroke-width="12"/>
+  <circle cx="316" cy="374" r="18" fill="#ffffff"/>
+  <circle cx="384" cy="374" r="18" fill="#ffffff"/>
+</svg>

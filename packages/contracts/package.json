@@ -1,0 +1,33 @@
+{
+  "name": "@tiklive/contracts",
+  "version": "0.3.0",
+  "private": true,
+  "description": "Event and wire-protocol schemas shared by tiklive packages",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/talkaboutdesign/tiklive.git",
+    "directory": "packages/contracts"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "@tiklive/source": "./src/index.ts",
+      "types": "./dist/index.d.mts",
+      "default": "./dist/index.mjs"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vp test run",
+    "build": "vp pack"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "effect": "catalog:"
+  },
+  "peerDependencies": {
+    "effect": "^4.0.2"
+  }
+}

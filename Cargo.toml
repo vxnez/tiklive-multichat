@@ -1,0 +1,15 @@
+# Rust workspace for the hybrid desktop stack. Kept separate from the Bun/npm
+# workspace (packages/*, apps/*) so neither toolchain interferes with the other.
+[workspace]
+resolver = "2"
+members = ["crates/tiklive-native", "apps/tauri-desktop/src-tauri"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[profile.release]
+lto = "thin"
+strip = true
+codegen-units = 1
