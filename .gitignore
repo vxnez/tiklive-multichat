@@ -51,6 +51,12 @@ Thumbs.db
 # Desktop app build output
 
 apps/tauri-desktop/src-tauri/binaries/
+apps/tauri-desktop/src-tauri/binaries/*.exe
+
+# Compiled Windows installers/binaries are NEVER committed — they ship via GitHub
+# Releases (gh release create), which has no 100 MB limit. Keeps Git history < 5 MB.
+*.msi
+apps/tauri-desktop/src-tauri/target/release/bundle/**/*.exe
 
 # Copied from the repo root when packing
 packages/*/LICENSE

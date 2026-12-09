@@ -368,9 +368,85 @@
         );
       }
 
+      // `?multichat=1` alerts from the shared /ws/multichat feed (any platform, including
+      // dashboard test events) instead of one TikTok session. Same cards and gates.
+      function connectMultichat() {
+        const token = params.get("token");
+        const types = "gift,follow,share,subscribe,resubscribe,giftSubscribe,bits,raid";
+        const wsUrl = `${wsScheme}//${location.host}/ws/multichat?subscribe=1&replay=0&types=${types}${
+          token ? `&token=${encodeURIComponent(token)}` : ""
+        }`;
+        const user = (u) =>
+          u
+            ? {
+                nickname: u.displayName || u.username,
+                uniqueId: u.username,
+                profilePictureUrl: u.avatarUrl,
+              }
+            : { nickname: "", uniqueId: "", profilePictureUrl: "" };
+        const seen = new Set();
+        const handle = (event) => {
+          if (!event || !event.id || seen.has(event.id)) return;
+          seen.add(event.id);
+          if (seen.size > 4000) seen.clear();
+          if (event.type === "gift") {
+            const total = Number(event.gift?.totalCoins) || 0;
+            if (event.gift?.streaking || total < minCoins) return;
+            const count = Number(event.gift?.count) || 0;
+            enqueue({
+              avatar: !event.gift?.imageUrl,
+              accent: "#ffd166",
+              image: event.gift?.imageUrl || event.user?.avatarUrl,
+              title: [bold(nameOf(user(event.user))), ` envió ${count > 1 ? `${count}× ` : ""}${giftNameEs(event.gift?.name)}`],
+              sub: `${total.toLocaleString()} monedas`,
+            });
+          } else if (event.type === "follow" && enabled("follows")) {
+            enqueue({ avatar: true, accent: "#7fdcff", image: event.user?.avatarUrl, title: [bold(nameOf(user(event.user))), " te siguió"] });
+          } else if ((event.type === "subscribe" || event.type === "resubscribe" || event.type === "giftSubscribe") && enabled("subs")) {
+            const month = Number(event.months ?? event.count) || 0;
+            enqueue({
+              avatar: true,
+              accent: "#ff7ad9",
+              image: event.user?.avatarUrl,
+              title: [bold(nameOf(user(event.user))), event.type === "giftSubscribe" ? " regaló una suscripción" : " se suscribió"],
+              sub: month > 1 ? `${month} meses` : "",
+            });
+          } else if (event.type === "share" && enabled("shares")) {
+            enqueue({ avatar: true, accent: "#9dff9d", image: event.user?.avatarUrl, title: [bold(nameOf(user(event.user))), " compartió la transmisión"] });
+          } else if (event.type === "bits") {
+            enqueue({ avatar: true, accent: "#ffd166", image: event.user?.avatarUrl, title: [bold(nameOf(user(event.user))), ` envió ${Number(event.bits) || 0} bits`] });
+          } else if (event.type === "raid") {
+            enqueue({ avatar: true, accent: "#7fdcff", image: event.user?.avatarUrl, title: [bold(nameOf(user(event.user))), ` llegó en raid (${Number(event.viewers) || 0})`] });
+          }
+        };
+        (function connect() {
+          let socket;
+          try {
+            socket = new WebSocket(wsUrl);
+          } catch {
+            return;
+          }
+          socket.addEventListener("message", (wsEvent) => {
+            let msg;
+            try {
+              msg = JSON.parse(wsEvent.data);
+            } catch {
+              return;
+            }
+            if (msg.type === "events") (msg.events ?? []).forEach(handle);
+          });
+          socket.addEventListener("error", () => socket.close());
+          socket.addEventListener("close", () => setTimeout(connect, 3000));
+        })();
+      }
+
       // Start: an explicit session (including ?demo=1) connects once; a bare URL keeps
       // looking for the real streamer until the server is watching one.
       (async () => {
+        if (params.get("multichat") === "1") {
+          connectMultichat();
+          return;
+        }
         if (explicitUser) {
           connect(explicitUser);
           return;

@@ -206,6 +206,12 @@ Patterns used here:
    - Creates annotated tag `v<version>-<date>` if `--tag`
    - Pushes `main` + tags to `origin` + `local-audit`
    - Returns to `canary` for continued development
+4. **Publish installers (optional, explicit)** — Add `--release` to build Windows NSIS/MSI and push them to
+   GitHub Releases via `gh`. Default sync/promote never upload binaries (installers stay out of Git; Releases
+   host them). Requires `gh auth login` on Windows; if `gh` is missing/unauth the branch sync still completes
+   and publishing is skipped with a warning.
+   - `bun run release:canary` — sync canary, then publish a **Pre-release** tagged `canary-YYYYMMDD-HHmm`.
+   - `bun run release:stable` — promote (tag implied), then publish the **official** Release (`--latest`).
 
 ### Commands Added
 
@@ -213,12 +219,19 @@ Patterns used here:
 |---------|--------|-------------|
 | `bun run sync:canary` | `scripts/release-channel.ts sync:canary` | Validate + push current branch to `canary` (GitHub + local-audit) |
 | `bun run promote:stable` | `scripts/release-channel.ts promote:stable` | Promote `canary` → `main` with verification, tag option, return to `canary` |
+| `bun run release:canary` | `scripts/release-channel.ts sync-canary --release` | Sync canary + build NSIS/MSI + publish GitHub **Pre-release** (`canary-YYYYMMDD-HHmm`) |
+| `bun run release:stable` | `scripts/release-channel.ts promote-stable --tag --release` | Promote + build NSIS/MSI + publish **official** GitHub Release (`--latest`) |
 
 ### GitHub Actions (`.github/workflows/channels.yml`)
 
-- **On push to `canary` or `main`**: `bun install --frozen-lockfile` → `typecheck` → `test` → `test:node` → `cargo test`
-- **On push to `main` or tag `v*`**: Build Tauri sidecars → Build NSIS/MSI installer → Publish to GitHub Releases (official)
-- **Manual dispatch (canary)**: Build installer → Publish as prerelease tagged `canary-<run_number>`
+- **On push to `canary` or `main`**: `bun install --frozen-lockfile` → `typecheck` → `test` → `test:node` →
+  `cargo test` (lightweight validation only, **no installer build**)
+- **On tag `v*`** (Stable) **or manual dispatch** `channel=main` + `publish_release=true`: build sidecars →
+  build NSIS/MSI → publish **official** GitHub Release
+- **On tag `canary-*`** or manual dispatch `channel=canary` + `publish_release=true`: build installer →
+  publish GitHub **Pre-release**
+- Heavy release builds never run on everyday `canary` pushes; they fire only on explicit tags or dispatch.
+- Locally, binaries ship via `gh release create` (`--release`); in CI via `softprops/action-gh-release`.
 
 ### Remotes Configuration
 

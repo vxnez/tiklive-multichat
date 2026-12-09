@@ -887,3 +887,20 @@ html[data-compact="1"] .chat-line { padding: 2px 6px; }
 /* Marca del fork: pastilla solida cian con glifo oscuro. */
 .brand-mark { background: var(--tiktok); border-color: transparent; color: #071011; }
 .brand-mark svg { fill: currentColor; }
+/* Panel de actualizaciones (Configuracion -> Actualizaciones). */
+.update-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.update-controls .field-label { margin: 0; }
+.update-channel { width: 210px; }
+.update-result { display: grid; gap: 10px; }
+.update-card { border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel-2); padding: 12px 14px; font-size: 13px; }
+.update-card strong { display: block; font-size: 14px; margin-bottom: 4px; }
+.update-card-title { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.update-card.update-available { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent-soft); }
+.update-card.update-latest { border-color: var(--success); }
+.update-card.update-error { border-color: var(--danger); }
+.update-notes { margin: 8px 0; padding: 8px 10px; max-height: 220px; overflow: auto; border-left: 3px solid var(--border-strong); background: var(--panel); border-radius: 6px; color: var(--subtle); font-size: 12px; line-height: 1.55; }
+.update-notes p { margin: 0 0 3px; white-space: pre-wrap; }
+.update-progress { position: relative; overflow: hidden; margin: 4px 0 10px; height: 26px; border: 1px solid var(--border-strong); border-radius: 999px; background: var(--panel); }
+.update-progress[hidden] { display: none; }
+.update-progress-fill { position: absolute; inset: 0 auto 0 0; width: 0; background: linear-gradient(90deg, var(--accent-soft), var(--accent)); transition: width 0.6s ease; }
+.update-progress-text { position: relative; display: block; padding: 5px 12px; font-size: 12px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

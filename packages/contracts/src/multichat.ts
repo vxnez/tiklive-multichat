@@ -113,7 +113,8 @@ const eventBase = {
   /** The untouched platform event. Kept for rules, debugging and future fields. */
   source: Schema.Unknown,
   metadata: Schema.Record(Schema.String, Schema.Unknown),
-  /** True for locally generated test events. They never enter real history or stats. */
+  /** True for locally generated test events. Live simulations still flow through the real
+   *  pipeline (history, rules, overlays); overlays may use this flag to mark them. */
   simulated: Schema.optionalKey(Schema.Boolean),
 };
 
@@ -653,12 +654,18 @@ export type TtsSettings = typeof TtsSettings.Type;
 export const AlertLanguage = Schema.Literals(["es-MX", "en"]);
 export type AlertLanguage = typeof AlertLanguage.Type;
 
+/** Release channel the in-app updater follows: stable tags (`v*`) or canary pre-releases. */
+export const UpdateChannel = Schema.Literals(["stable", "canary"]);
+export type UpdateChannel = typeof UpdateChannel.Type;
+
 export const MultichatSettings = Schema.Struct({
   version: Schema.Int,
   /** Language for visible alert texts and gift names. */
   alertLanguage: AlertLanguage,
   /** When true, speak steps skip comments that are not mostly Spanish. */
   ttsOnlySpanish: Schema.Boolean,
+  /** Release channel used by the in-app updater (Configuración → Actualizaciones). */
+  updateChannel: UpdateChannel,
   tiktok: TikTokSettings,
   twitch: TwitchSettings,
   kick: KickSettings,
@@ -673,6 +680,7 @@ export const DEFAULT_MULTICHAT_SETTINGS: MultichatSettings = {
   version: 1,
   alertLanguage: "es-MX",
   ttsOnlySpanish: true,
+  updateChannel: "stable",
   tiktok: { enabled: true, username: "", autoConnect: false },
   twitch: { enabled: true, clientId: "", channel: "", autoConnect: false },
   kick: { enabled: true, channel: "", autoConnect: false },
@@ -701,6 +709,11 @@ export const SaveAlertSettingsRequest = Schema.Struct({
   ttsOnlySpanish: Schema.Boolean,
 });
 export type SaveAlertSettingsRequest = typeof SaveAlertSettingsRequest.Type;
+
+export const SaveUpdateChannelRequest = Schema.Struct({
+  channel: UpdateChannel,
+});
+export type SaveUpdateChannelRequest = typeof SaveUpdateChannelRequest.Type;
 
 export const SaveTwitchSettingsRequest = Schema.Struct({
   clientId: Schema.String.check(Schema.isMaxLength(64)),
@@ -1037,8 +1050,15 @@ export const SimulateEventRequest = Schema.Struct({
   isSubscriber: Schema.optionalKey(Schema.Boolean),
   isFollower: Schema.optionalKey(Schema.Boolean),
   isBroadcaster: Schema.optionalKey(Schema.Boolean),
-  /** Only evaluate this rule, for the per-rule test button. */
+  /** Only evaluate this rule, for the per-rule test button. Implies an isolated preview. */
   ruleId: Schema.optionalKey(Schema.String),
+  /**
+   * Live simulation mode. Default true: the event goes through the real pipeline
+   * (hub history + `/ws/multichat` broadcast, rule side effects like sounds, TTS, OBS and
+   * webhooks, poll votes and points). Set false for an isolated preview that only returns
+   * the rendered actions. Always isolated when `ruleId` is present.
+   */
+  live: Schema.optionalKey(Schema.Boolean),
 });
 export type SimulateEventRequest = typeof SimulateEventRequest.Type;
 

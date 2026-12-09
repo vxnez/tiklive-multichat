@@ -61,6 +61,7 @@ function mergeSettings(raw: unknown): unknown {
     version: 1,
     alertLanguage: raw.alertLanguage === "en" ? "en" : defaults.alertLanguage,
     ttsOnlySpanish: typeof raw.ttsOnlySpanish === "boolean" ? raw.ttsOnlySpanish : defaults.ttsOnlySpanish,
+    updateChannel: raw.updateChannel === "canary" ? "canary" : defaults.updateChannel,
     tiktok: merge("tiktok", defaults.tiktok),
     twitch: merge("twitch", defaults.twitch),
     kick: merge("kick", defaults.kick),

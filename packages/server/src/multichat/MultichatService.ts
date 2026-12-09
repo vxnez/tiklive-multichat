@@ -39,6 +39,7 @@ import {
   type SpeakStep,
   type TtsControlAction,
   type TtsQueueState,
+  type UpdateChannel,
   type WheelSegment,
   type WheelSpin,
 } from "@tiklive/contracts";
@@ -101,6 +102,8 @@ export interface MultichatServiceShape {
   readonly saveObsSettings: (request: SaveObsSettingsRequest) => Effect.Effect<MultichatSettings, Error>;
   readonly saveTtsSettings: (request: SaveTtsSettingsRequest) => Effect.Effect<MultichatSettings, Error>;
   readonly saveAlertSettings: (request: SaveAlertSettingsRequest) => Effect.Effect<MultichatSettings, Error>;
+  /** Persists the updater release channel (Configuración → Actualizaciones). */
+  readonly saveUpdateChannel: (channel: UpdateChannel) => Effect.Effect<MultichatSettings, Error>;
   /** Applies a real-time queue control and returns the new state. */
   readonly ttsControl: (action: TtsControlAction) => Effect.Effect<TtsQueueState>;
   readonly ttsState: TtsQueueState;
@@ -1190,10 +1193,25 @@ export const make = (options: MultichatOptions = {}) =>
           throw new Error(`Tipo de evento de prueba no compatible: ${String(request.type)}`);
       }
       const localized = localizeEvent(event);
-      const actions = evaluateRules(localized, {
-        simulate: true,
-        ...(request.ruleId ? { ruleId: request.ruleId } : {}),
-      });
+      // `live` (the default) pushes the event through the same pipeline as a connector event:
+      // hub history + `/ws/multichat` broadcast, rules with their real side effects (sounds,
+      // Piper TTS, OBS, webhooks), persisted counters and cooldowns, poll votes and points.
+      // The per-rule Test button and `live: false` stay isolated previews.
+      const preview = request.live === false || request.ruleId !== undefined;
+      if (preview) {
+        const previewActions = evaluateRules(localized, {
+          simulate: true,
+          ...(request.ruleId ? { ruleId: request.ruleId } : {}),
+        });
+        return { event: localized, actions: [...previewActions], matched: previewActions.length };
+      }
+      if (hub.add(localized)) {
+        Effect.runFork(handleInteractivity(localized));
+        if (Option.isSome(pointsOption) && settings.tiktok.username !== "") {
+          Effect.runFork(pointsOption.value.recordUnified(settings.tiktok.username, localized));
+        }
+      }
+      const actions = evaluateRules(localized);
       return { event: localized, actions: [...actions], matched: actions.length };
     };
 
@@ -1269,6 +1287,11 @@ export const make = (options: MultichatOptions = {}) =>
       saveAlertSettings: (request) =>
         Effect.gen(function* () {
           settings = yield* updateSettings({ ...settings, ...request });
+          return settings;
+        }),
+      saveUpdateChannel: (channel) =>
+        Effect.gen(function* () {
+          settings = yield* updateSettings({ ...settings, updateChannel: channel });
           return settings;
         }),
       ttsControl: (action) =>

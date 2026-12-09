@@ -4,6 +4,7 @@
     http://localhost:8080/overlays/goal.html?username=YOURNAME&metric=likes&target=10000
   metric: likes | diamonds | follows | shares | viewers   (default likes)
   label:  custom text (default depends on metric)        target: default 1000
+  &multichat=1 (accumulate from the shared /ws/multichat feed instead of one TikTok session)
   &token=… if the server requires one
 -->
 <html>
@@ -85,8 +86,64 @@
 
       // Stats are tracked server-side (so the bar survives overlay reloads) and
       // pushed with status updates; no individual events are needed.
-      const live = new TikLive({ events: [] });
-      live.on("status", (s) => render(Number(s.stats?.[metric]) || 0));
+      if (params.get("multichat") === "1") {
+        // Unified feed: accumulate the metric from /ws/multichat events, so dashboard test
+        // events and every platform fill the bar without an open TikTok session.
+        const token = params.get("token");
+        const scheme = location.protocol === "https:" ? "wss:" : "ws:";
+        const types =
+          metric === "viewers" ? "viewers" : metric === "diamonds" ? "gift" : metric === "likes" ? "like" : metric;
+        const wsUrl = `${scheme}//${location.host}/ws/multichat?subscribe=1&replay=1&types=${types}${
+          token ? `&token=${encodeURIComponent(token)}` : ""
+        }`;
+        let value = 0;
+        const seen = new Set();
+        const handle = (event) => {
+          if (!event || !event.id || seen.has(event.id)) return;
+          seen.add(event.id);
+          switch (event.type) {
+            case "like":
+              value += Number(event.count) || 1;
+              break;
+            case "gift":
+              if (!event.gift?.streaking) value += Number(event.gift?.totalCoins) || 0;
+              break;
+            case "follow":
+            case "share":
+              value += 1;
+              break;
+            case "viewers":
+              value = Number(event.viewers) || 0;
+              break;
+            default:
+              return;
+          }
+          render(value);
+        };
+        (function connect() {
+          let socket;
+          try {
+            socket = new WebSocket(wsUrl);
+          } catch {
+            return;
+          }
+          socket.addEventListener("message", (messageEvent) => {
+            let message;
+            try {
+              message = JSON.parse(messageEvent.data);
+            } catch {
+              return;
+            }
+            if (message.type === "snapshot") (message.events ?? []).forEach(handle);
+            if (message.type === "events") (message.events ?? []).forEach(handle);
+          });
+          socket.addEventListener("error", () => socket.close());
+          socket.addEventListener("close", () => setTimeout(connect, 3000));
+        })();
+      } else {
+        const live = new TikLive({ events: [] });
+        live.on("status", (s) => render(Number(s.stats?.[metric]) || 0));
+      }
     </script>
   </body>
 </html>

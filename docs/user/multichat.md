@@ -50,6 +50,27 @@ instalación anterior, copia a mano `points/` (puntos y rankings de TikTok),
 originales) desde la carpeta vieja a la nueva con la app cerrada. Las
 credenciales de Twitch no se migran y hay que volver a autorizar la cuenta.
 
+### Actualizar la app desde la app
+
+**Configuración → Actualizaciones** gestiona el ciclo completo sin abrir el navegador:
+
+1. Elige el canal: **Estable** (releases `v*` oficiales) o **Canary** (pre-releases
+   `canary-YYYYMMDD-HHmm` que salen de `bun run release:canary`). La elección se
+   guarda con el resto de ajustes.
+2. Pulsa **Buscar actualizaciones**. El panel muestra si estás al día o, si hay
+   novedad, la etiqueta, la fecha y las notas del release de GitHub.
+3. Con una actualización disponible, pulsa **Descargar e instalar actualización**:
+   el servidor sidecar descarga el instalador de Windows (NSIS `*-setup.exe`, o MSI
+   si no hay exe) a la carpeta temporal del sistema, con barra de progreso en
+   porcentaje y MB.
+4. Al terminar aparece **Instalar y reiniciar**: la app lanza el instalador en modo
+   silencioso, se cierra, y el instalador reemplaza los archivos y vuelve a arrancar.
+
+Si abres el panel en un navegador (sin la app de escritorio), la descarga funciona
+igual y el panel indica la ruta del instalador para ejecutarlo a mano. El servidor
+nunca ejecuta nada por sí solo: solo la app de escritorio lanza el instalador, y
+solo acepta archivos `tiklive*` descargados en la carpeta temporal.
+
 ## 3. TikTok LIVE
 
 En **Configuración → Cuentas**, escribe el usuario o la URL del LIVE y pulsa
@@ -179,6 +200,14 @@ Hay dos integraciones independientes:
    `/ws/multichat` a todas las instancias abiertas del overlay, incluida la
    browser source de OBS.
 
+    Además, **Chat**, **Alertas**, **Objetivo** y **Ranking** tienen el
+    interruptor **Feed multichat (sin sesión)** (activado por defecto), que hace
+    que la URL —vista previa y Browser Source— use el feed unificado
+    `/ws/multichat` (`?multichat=1`) en lugar de la sesión de TikTok: reciben en
+    vivo los eventos multichat reales y las pruebas, sin necesidad de sesión
+    abierta. **Encuesta** y **Ruleta** ya funcionaban siempre sobre
+    `/ws/multichat`.
+
    La tarjeta **Vista previa del overlay** también ofrece **Iniciar prueba
    continua**: envía eventos simulados de TikTok, Twitch, Kick y YouTube con
    usuarios y mensajes realistas, regalos, follows, shares, suscripciones y
@@ -186,7 +215,16 @@ Hay dos integraciones independientes:
    **Rápido ~0.7s**) y detenerlo en cualquier momento; el indicador **EN VIVO**
    muestra cuántos eventos se han enviado. La prueba se detiene al cerrar o
    recargar el dashboard. Los botones individuales **Enviar evento de prueba**
-   siguen usando la sesión de TikTok abierta.
+   y la **prueba continua** recorren ahora el
+    **pipeline real** de multichat aunque no haya ninguna sesión ni conexión
+    activa: disparan las Reglas Unificadas (sonidos del soundboard, TTS Piper,
+    acciones de OBS), suman puntos de ranking, avanzan contadores, votan la
+    **encuesta activa** (la rotación envía votos numéricos cada dos pasos de
+    chat cuando hay encuesta abierta) y giran la **ruleta real** cada 12
+    eventos. Se reflejan en tiempo real en las 6 vistas previas y en cualquier
+    Browser Source, porque viajan por `/ws/multichat`. Para un preview aislado
+    (sin efectos ni historial) la API acepta `live: false`, y el botón Probar de
+    cada regla siempre simula en privado.
 
    Las pestañas **Encuesta** y **Ruleta** de la vista previa cargan datos de
    demostración con `?demo=1` cuando todavía no existe una encuesta o ruleta

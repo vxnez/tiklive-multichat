@@ -217,10 +217,67 @@ The body is limited to 4 KB. Invalid values return `400`, and a missing token re
 
 `POST /api/multichat/simulate` accepts a platform-aware body (`platform` is `tiktok`, `twitch`,
 `kick` or `youtube`) and supports chat, gifts, follows, shares, subscriptions, likes and the other
-unified event types. The OBS Studio tab uses this endpoint for its **continuous test mode**, which
-rotates simulated events across the four platforms and localizes gift names with
-`alertLanguage`. Simulated events are marked `simulated: true` and are never sent to the real
-platforms.
+unified event types. The OBS Studio tab uses this endpoint for its individual **Enviar evento de
+prueba** buttons and its **continuous test mode**, which rotates simulated events across the four
+platforms and localizes gift names with `alertLanguage`. Simulated events are marked
+`simulated: true` and are never sent to the real platforms.
+
+By default (`live: true`) a simulated event runs through the **real pipeline**, exactly like a
+connector event: it enters the hub history and is broadcast over `/ws/multichat` to every overlay
+(chat, alerts, goal, leaderboard, poll, wheel), it triggers unified rules with their real side
+effects (soundboard, Piper TTS respecting `ttsOnlySpanish` and `sanitizeTtsNickname`, OBS actions,
+webhooks, persisted rule counters and cooldowns), it casts votes on the active poll, and it earns
+viewer points via `PointsStore.recordUnified` for the configured TikTok username. Pass
+`live: false` — or any `ruleId` (the per-rule Test button) — for an isolated preview: the event is
+returned with the actions the rules *would* take, but nothing is persisted, broadcast or executed.
+This is an additive change to the multichat surface; `MULTICHAT_PROTOCOL_VERSION` stays at 1.
+
+### In-app updates
+
+The desktop app's **Configuración → Actualizaciones** panel talks to four token-guarded routes.
+They query the GitHub Releases of `vxnez/tiklive-multichat` (`https://api.github.com/repos/vxnez/tiklive-multichat/releases`),
+falling back to the local `gh` CLI when the repository is private or the API is rate-limited.
+
+- `GET /api/updates/check?channel=stable|canary` — compares the newest release of the channel
+  with the running version and answers `200` with:
+
+  ```json
+  {
+    "available": true,
+    "channel": "stable",
+    "currentVersion": "0.6.0",
+    "latestTag": "v0.7.0",
+    "latestTitle": "0.7.0",
+    "publishedAt": "2026-12-01T10:00:00Z",
+    "notes": "Release notes (markdown body)",
+    "assetName": "tiklive_0.7.0_x64-setup.exe",
+    "assetSize": 12345678,
+    "downloadUrl": "https://github.com/.../download/v0.7.0/tiklive_0.7.0_x64-setup.exe",
+    "source": "github"
+  }
+  ```
+
+  `error` (Spanish, present when the check could not complete or the release has no Windows
+  installer) and `source: "gh"` are optional. The `channel` parameter overrides the persisted
+  `updateChannel` setting; an invalid value returns `400`. Stable follows non-prerelease `v*`
+  tags needing a strictly greater semver; canary follows `canary-YYYYMMDD-HHmm` pre-releases.
+
+- `PUT /api/updates/channel` — body `{ "channel": "stable" | "canary" }` (4 KB limit), persists
+  the choice in `MultichatSettings.updateChannel` and returns `{ "ok": true, "updateChannel": ... }`.
+- `POST /api/updates/install` — starts a background download of the channel's installer
+  (preferring `*-setup.exe`, then `*.msi`) into the system temp directory and returns
+  `{ "ok": true, "started": true, "channel": ... }`. Answers `409` when a download is already
+  running. The server only downloads; it never executes anything.
+- `GET /api/updates/status` — current install state, one of:
+  `{ "status": "idle" }`,
+  `{ "status": "downloading", "tag", "assetName", "receivedBytes", "totalBytes", "percent" }`,
+  `{ "status": "downloaded", "tag", "assetName", "filePath", "size" }`, or
+  `{ "status": "error", "phase": "check" | "download", "message" }`.
+
+When the state is `downloaded`, the Tauri shell runs the command `install_update_package` with
+`{ path: filePath }`. The Rust side validates that the file lives in the temp directory and its
+name contains `tiklive`, launches it detached (NSIS with `/S`, MSI with `msiexec /passive`) and
+exits the app so the installer can replace the binaries.
 
 ## Event types
 

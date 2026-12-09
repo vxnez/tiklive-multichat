@@ -132,6 +132,148 @@ const PLAYER_POLL_MS = 1000;
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 export const token = new URLSearchParams(location.search).get("token") ?? "";
+
+// ---------- Desktop bridge (Tauri v2) ----------
+// The Tauri shell injects window.__tikliveTauri through initialization_script. Pages still
+// speak through window.tikliveDesktop (the contract the old Electron shell left behind), so
+// build that facade here and back its `updates` object with the server's /api/updates
+// endpoints. Browser sessions get no bridge: isDesktop stays false and the updates panel
+// keeps working without install (it can still check and download).
+
+function makeUpdatesShim() {
+  let state = { status: "idle", channel: "stable" };
+  let downloadedPath = "";
+  const listeners = new Set();
+  const emit = () => listeners.forEach((cb) => cb({ ...state }));
+  const setState = (next) => {
+    state = { ...state, ...next };
+    emit();
+    return { ...state };
+  };
+  const api = async (path, init) => {
+    const url = new URL(path, location.origin);
+    if (token) url.searchParams.set("token", token);
+    const res = await fetch(url, init);
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.error ?? `HTTP ${res.status}`);
+    return data;
+  };
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  return {
+    getState: async () => ({ ...state }),
+    onState(cb) {
+      listeners.add(cb);
+      return () => listeners.delete(cb);
+    },
+    async setChannel(channel) {
+      const data = await api("/api/updates/channel", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ channel }),
+      });
+      return setState({ channel: data.updateChannel ?? channel });
+    },
+    async check() {
+      setState({ status: "checking" });
+      try {
+        const r = await api("/api/updates/check");
+        if (r.error && !r.latestTag) {
+          return setState({ status: "error", errorContext: "check", message: r.error, channel: r.channel });
+        }
+        return setState({
+          status: r.available ? "available" : "up-to-date",
+          errorContext: undefined,
+          channel: r.channel,
+          currentVersion: r.currentVersion,
+          availableVersion: r.latestTag ? String(r.latestTag).replace(/^v/i, "") : undefined,
+          message: r.notes ?? (r.available ? `Hay una actualización (${r.latestTag}).` : "Ya estás al día."),
+        });
+      } catch (error) {
+        return setState({ status: "error", errorContext: "check", message: String(error?.message ?? error) });
+      }
+    },
+    async download() {
+      try {
+        await api("/api/updates/install", { method: "POST" });
+      } catch (error) {
+        return setState({
+          status: "error",
+          errorContext: "download",
+          message: String(error?.message ?? error),
+        });
+      }
+      for (;;) {
+        let s;
+        try {
+          s = await api("/api/updates/status");
+        } catch (error) {
+          return setState({
+            status: "error",
+            errorContext: "download",
+            message: String(error?.message ?? error),
+          });
+        }
+        if (s.status === "downloading") {
+          const mb = (n) => (n / 1024 / 1024).toFixed(1);
+          setState({
+            status: "downloading",
+            errorContext: undefined,
+            downloadPercent: s.percent,
+            message: `${mb(s.receivedBytes)} MB de ${mb(s.totalBytes || s.receivedBytes || 1)} MB`,
+          });
+          await sleep(1000);
+          continue;
+        }
+        if (s.status === "downloaded") {
+          downloadedPath = s.filePath ?? "";
+          return setState({
+            status: "downloaded",
+            errorContext: undefined,
+            downloadPercent: 100,
+            availableVersion: s.tag ? String(s.tag).replace(/^v/i, "") : state.availableVersion,
+            message: `Instalador listo: ${s.assetName}`,
+          });
+        }
+        return setState({
+          status: "error",
+          errorContext: s.phase ?? "download",
+          message: s.message ?? "Error al descargar.",
+        });
+      }
+    },
+    async install() {
+      if (!window.__tikliveTauri?.invoke) {
+        return setState({
+          status: "error",
+          errorContext: "install",
+          message: downloadedPath
+            ? `Abre el instalador manualmente: ${downloadedPath}`
+            : "Inicia la descarga antes de instalar.",
+        });
+      }
+      if (!downloadedPath) throw new Error("Primero descarga el instalador.");
+      await window.__tikliveTauri.invoke("install_update_package", { path: downloadedPath });
+      return setState({ status: "downloaded", message: "Instalando… la aplicación se cerrará." });
+    },
+  };
+}
+
+function installDesktopBridge() {
+  if (window.tikliveDesktop || !window.__tikliveTauri) return;
+  const tauri = window.__tikliveTauri;
+  window.tikliveDesktop = {
+    platform: tauri.platform ?? "win32",
+    openExternal: (url) => {
+      window.open(url, "_blank", "noopener");
+    },
+    installUpdatePackage: (path) => tauri.invoke("install_update_package", { path }),
+    updates: makeUpdatesShim(),
+  };
+}
+
+installDesktopBridge();
+
 export const isDesktop = Boolean(window.tikliveDesktop);
 
 // ---------- Storage (falls back to memory when localStorage is unavailable) ----------
@@ -715,8 +857,9 @@ export function playerCommand(type) {
 
 // ---------- Desktop: update button (the sidebar's, at the bottom) ----------
 
-// Left over from the removed Electron shell's updater flow: the Tauri shell has
-// no auto-updater, so with no updates state the button simply never appears.
+// Driven by the shell.js desktop bridge (see installDesktopBridge), which maps the
+// server's /api/updates endpoints onto this legacy state contract. In a plain browser
+// there is no bridge and the button never renders.
 function updateAction(s) {
   if (s.status === "downloaded") return "install";
   if (s.status === "available" || (s.status === "error" && s.errorContext === "download")) return "download";

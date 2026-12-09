@@ -4,6 +4,7 @@
     http://localhost:8080/overlays/chat.html?username=YOURNAME
   Options: &max=12 (messages shown)  &fade=30 (seconds before fading, 0 = never)
            &joins=1 (show joins)  &gifts=1 (show finished gifts)  &follows=1 (show follows)
+           &multichat=1 (read the shared /ws/multichat feed instead of one TikTok session)
            &token=… if the server requires one
 -->
 <html>
@@ -195,6 +196,93 @@
       if (flag("gifts")) events.push("gift");
       if (flag("follows")) events.push("follow");
 
+      // Unified chat user shape, so `add()` below works with both /ws and /ws/multichat events.
+      const unifiedUser = (user) =>
+        user
+          ? {
+              profilePictureUrl: user.avatarUrl,
+              nickname: user.displayName || user.username,
+              uniqueId: user.username,
+              isModerator: user.isModerator === true,
+              isSubscriber: user.isSubscriber === true,
+            }
+          : undefined;
+
+      // `?multichat=1` reads the shared /ws/multichat feed instead of one TikTok session, so
+      // dashboard test events and every platform show up without an open TikTok session.
+      if (flag("multichat")) {
+        const wanted = ["chat", "chatDelete", "join", "gift", "follow", "share", "subscribe"];
+        const token = params.get("token");
+        const scheme = location.protocol === "https:" ? "wss:" : "ws:";
+        const wsUrl = `${scheme}//${location.host}/ws/multichat?subscribe=1&replay=1&types=${wanted.join(",")}${
+          token ? `&token=${encodeURIComponent(token)}` : ""
+        }`;
+        const seen = new Set();
+        const handle = (event) => {
+          if (!event || !event.id || seen.has(event.id)) return;
+          seen.add(event.id);
+          if (seen.size > 4000) seen.clear();
+          const user = unifiedUser(event.user);
+          switch (event.type) {
+            case "chat": {
+              const el = add(user, [event.message?.text ?? ""]);
+              el.dataset.msgId = event.id;
+              if (event.sourceId) el.dataset.origId = String(event.sourceId);
+              break;
+            }
+            case "chatDelete": {
+              const deleted = new Set(event.messageIds ?? []);
+              for (const el of chat.querySelectorAll(".msg[data-msg-id]")) {
+                if (deleted.has(el.dataset.msgId) || deleted.has(el.dataset.origId) || [...deleted].some((m) => el.dataset.msgId.endsWith(`:${m}`))) {
+                  el.remove();
+                }
+              }
+              break;
+            }
+            case "join":
+              if (flag("joins")) add(user, ["entró al chat"], "system");
+              break;
+            case "follow":
+              if (flag("follows")) add(user, ["te siguió"], "system");
+              break;
+            case "share":
+              if (flag("follows")) add(user, ["compartió el stream"], "system");
+              break;
+            case "subscribe":
+              if (flag("follows")) add(user, ["se suscribió"], "system");
+              break;
+            case "gift": {
+              if (!flag("gifts") || event.gift?.streaking) break;
+              const name = giftNameEs(event.gift?.name);
+              const icon = img(event.gift?.imageUrl, { className: "gift-img", alt: name });
+              add(user, [`envió ${name}`, icon ?? " ", `×${Number(event.gift?.count) || 0}`], "gift");
+              break;
+            }
+            default:
+              break;
+          }
+        };
+        (function connect() {
+          let socket;
+          try {
+            socket = new WebSocket(wsUrl);
+          } catch {
+            return;
+          }
+          socket.addEventListener("message", (event) => {
+            let message;
+            try {
+              message = JSON.parse(event.data);
+            } catch {
+              return;
+            }
+            if (message.type === "snapshot") (message.events ?? []).forEach(handle);
+            if (message.type === "events") (message.events ?? []).forEach(handle);
+          });
+          socket.addEventListener("error", () => socket.close());
+          socket.addEventListener("close", () => setTimeout(connect, 3000));
+        })();
+      } else {
       const live = new TikLive({ events, replay: true });
       live.on("chat", (e) => {
         const el = add(e.user, [e.comment ?? ""]);
@@ -219,6 +307,7 @@
         const icon = img(e.giftImageUrl, { className: "gift-img", alt: giftNameEs(e.giftName) });
         add(e.user, [`envió ${giftNameEs(e.giftName)}`, icon ?? " ", `×${Number(e.repeatCount) || 0}`], "gift");
       });
+      }
     </script>
   </body>
 </html>

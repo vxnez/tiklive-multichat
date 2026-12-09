@@ -40,7 +40,7 @@
     catalog: null,
     authTimer: null,
     authUri: "",
-    updatesUnsubscribe: null,
+    updatesPollTimer: null,
     view: "inicio",
     obsPreviewOverlay: "chat",
     overlayCustomized: {},
@@ -187,6 +187,7 @@ function platformTagEl(platform, label) {
         panel.classList.toggle("is-active", panel.dataset.configPanel === button.dataset.configTab);
       });
       if (button.dataset.configTab === "actualizaciones") renderUpdates();
+      else stopUpdatesPoll();
     });
   });
 
@@ -1043,6 +1044,7 @@ function platformTagEl(platform, label) {
       platform: $("sim-platform").value,
       type: $("sim-type").value,
       isModerator: $("sim-moderator").checked,
+      live: true,
     };
     const username = text("sim-username");
     const displayName = text("sim-display");
@@ -1074,7 +1076,7 @@ function platformTagEl(platform, label) {
     const status = $("sim-status");
     const buttons = [$("sim-generate"), $("sim-burst")];
     buttons.forEach((button) => { button.disabled = true; });
-    status.textContent = "Generando eventos locales…";
+    status.textContent = "Generando eventos de prueba (pipeline real)…";
     const events = [];
     let matched = 0;
     let lastError = "";
@@ -3366,6 +3368,7 @@ function platformTagEl(platform, label) {
         { key: "joins", label: "Entradas", kind: "switch", def: false },
         { key: "gifts", label: "Regalos", kind: "switch", def: false },
         { key: "follows", label: "Follows", kind: "switch", def: false },
+        { key: "multichat", label: "Feed multichat (sin sesión)", kind: "switch", def: true, always: true },
       ],
     },
     {
@@ -3379,6 +3382,7 @@ function platformTagEl(platform, label) {
         { key: "follows", label: "Follows", kind: "switch", def: true },
         { key: "subs", label: "Suscripciones", kind: "switch", def: true },
         { key: "shares", label: "Shares", kind: "switch", def: true },
+        { key: "multichat", label: "Feed multichat (sin sesión)", kind: "switch", def: true, always: true },
       ],
     },
     {
@@ -3403,6 +3407,7 @@ function platformTagEl(platform, label) {
         },
         { key: "target", label: "Meta", kind: "number", def: 10000, min: 1, always: true },
         { key: "label", label: "Etiqueta", kind: "text", def: "", max: 60, placeholder: "Like goal" },
+        { key: "multichat", label: "Feed multichat (sin sesión)", kind: "switch", def: true, always: true },
       ],
     },
     {
@@ -3426,6 +3431,7 @@ function platformTagEl(platform, label) {
         { key: "limit", label: "Top (1-10)", kind: "number", def: 5, min: 1, max: 10 },
         { key: "title", label: "Título", kind: "text", def: "", max: 60, placeholder: "Top gifters" },
         { key: "id", label: "ID (varios paneles)", kind: "text", def: "default", max: 40 },
+        { key: "multichat", label: "Feed multichat (sin sesión)", kind: "switch", def: true, always: true },
       ],
     },
     {
@@ -3462,34 +3468,28 @@ function platformTagEl(platform, label) {
       ],
     },
   ];
-  const OBS_TEST_USER = {
-    userId: "0",
-    uniqueId: "test_user",
-    nickname: "Test User",
-    profilePictureUrl: "https://api.dicebear.com/9.x/thumbs/svg?seed=test",
-  };
+  // Test events now use the multichat simulator (POST /api/multichat/simulate, live pipeline):
+  // no open TikTok session required, and every event runs unified rules, sounds/TTS,
+  // points and the /ws/multichat broadcast that feeds the previews and OBS Browser Sources.
+  const OBS_TEST_USER = { username: "usuario_prueba", displayName: "Usuario de prueba" };
   const OBS_TEST_EVENTS = {
-    chat: { label: "Mensaje de chat", type: "chat", body: { comment: "This is a test message!", emotes: [] } },
-    gift: {
-      label: "Regalo",
-      type: "gift",
-      body: {
-        giftId: 5655,
-        giftName: "Rose",
-        giftImageUrl:
-          "https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.webp",
-        diamondCount: 1,
-        repeatCount: 5,
-        streaking: false,
-        totalDiamonds: 5,
-        groupId: "0",
-      },
-    },
-    follow: { label: "Follow", type: "follow", body: {} },
-    share: { label: "Share", type: "share", body: {} },
-    subscribe: { label: "Suscripción", type: "subscribe", body: { subMonth: 1 } },
-    like: { label: "Ráfaga de likes", type: "like", body: { likeCount: 10, totalLikeCount: 10 } },
+    chat: { label: "Mensaje de chat", body: { type: "chat", message: "¡Este es un mensaje de prueba! 🔥" } },
+    gift: { label: "Regalo", body: { type: "gift", giftName: "Rose", giftCoins: 1, giftCount: 5 } },
+    follow: { label: "Follow", body: { type: "follow" } },
+    share: { label: "Share", body: { type: "share" } },
+    subscribe: { label: "Suscripción", body: { type: "subscribe", months: 1 } },
+    like: { label: "Ráfaga de likes", body: { type: "like", count: 10, total: 10 } },
   };
+  const OBS_TEST_PLATFORMS = ["tiktok", "twitch", "kick", "youtube"];
+
+  /** Platform for single test events: the first connected one, TikTok as fallback. */
+  function simTestPlatform() {
+    const status = state.status || {};
+    for (const platform of OBS_TEST_PLATFORMS) {
+      if (status[platform] && status[platform].state === "connected") return platform;
+    }
+    return "tiktok";
+  }
 
   function overlayDefinition(id) {
     return OBS_OVERLAY_DEFS.find((item) => item.id === id);
@@ -3997,9 +3997,11 @@ function platformTagEl(platform, label) {
   }
 
   // ---------- Prueba continua del panel OBS ----------
-  // Drives POST /api/multichat/simulate with a rotating, realistic Spanish catalog.
-  // Individual test buttons keep using the TikTok session simulator so the chat
-  // overlay preview (which reads /ws) still receives events.
+  // Drives POST /api/multichat/simulate (live pipeline) with a rotating, realistic
+  // Spanish catalog: every event runs unified rules, sounds/TTS, points and reaches
+  // the six overlay previews and any OBS Browser Source over /ws/multichat. No open
+  // TikTok session is required. The cycle also votes on the active poll and spins
+  // the prize wheel periodically.
   const CONTINUOUS_SIM_PLATFORMS = [
     {
       platform: "tiktok",
@@ -4103,6 +4105,14 @@ function platformTagEl(platform, label) {
     return value === 3000 || value === 700 ? value : 1500;
   }
 
+  function continuousPollOptions() {
+    const poll = pollLive;
+    if (poll && poll.status === "open" && Array.isArray(poll.options) && poll.options.length > 0) {
+      return poll.options;
+    }
+    return null;
+  }
+
   function continuousSimPayload() {
     const platform = CONTINUOUS_SIM_PLATFORMS[continuousSimStep % CONTINUOUS_SIM_PLATFORMS.length];
     const type = CONTINUOUS_SIM_CYCLE[continuousSimStep % CONTINUOUS_SIM_CYCLE.length];
@@ -4112,9 +4122,16 @@ function platformTagEl(platform, label) {
       type,
       username: user.username,
       displayName: user.displayName,
+      live: true,
     };
     if (type === "chat") {
-      payload.message = continuousPick(CONTINUOUS_SIM_COMMENTS);
+      // Half of the chats vote on the active poll (the server turns matching messages
+      // into votes and broadcasts poll.update). Otherwise a normal Spanish comment.
+      const options = continuousPollOptions();
+      payload.message =
+        options !== null && continuousSimStep % 2 === 0
+          ? String(continuousPick(options).key)
+          : continuousPick(CONTINUOUS_SIM_COMMENTS);
       if (continuousSimStep % 13 === 0) payload.isModerator = true;
     } else if (type === "gift") {
       const gift = continuousPick(CONTINUOUS_SIM_GIFTS);
@@ -4153,6 +4170,23 @@ function platformTagEl(platform, label) {
     if (count) count.textContent = String(continuousSimCount);
   }
 
+  /**
+   * Keeps the wheel busy during the continuous test: a real spin when the wheel has
+   * segments (broadcasts `wheel.spin` to every overlay, OBS included), and a demo spin
+   * over postMessage while the preview shows the sample wheel.
+   */
+  async function continuousSpinWheel() {
+    try {
+      if (wheelRows.length > 0) {
+        await api("/api/wheel/spin", { method: "POST", body: {} });
+      } else if (state.obsPreviewOverlay === "wheel") {
+        requestWheelPreviewSpin();
+      }
+    } catch {
+      /* la prueba continúa; los ticks de eventos reportan sus propios errores */
+    }
+  }
+
   async function runContinuousSimTick() {
     if (continuousSimInFlight) return;
     continuousSimInFlight = true;
@@ -4163,6 +4197,7 @@ function platformTagEl(platform, label) {
       continuousSimCount += 1;
       continuousSimLastError = "";
       renderContinuousSimulation(true);
+      if (continuousSimCount % 12 === 0) void continuousSpinWheel();
     } catch (error) {
       if (generation !== continuousSimGeneration) return;
       const message = `Prueba continua: ${error?.message || error}`;
@@ -4186,7 +4221,7 @@ function platformTagEl(platform, label) {
     const rate = continuousSimRate();
     renderContinuousSimulation(true);
     setOverlayTestStatus(`Prueba continua activa: un evento cada ${(rate / 1000).toFixed(1)} s.`);
-    toast("Prueba continua iniciada. Los eventos aparecerán en el panel y en las reglas.", "ok");
+    toast("Prueba continua iniciada: pipeline real (reglas, sonidos/TTS, puntos) hacia los 6 overlays.", "ok");
     void runContinuousSimTick();
     continuousSimTimer = setInterval(() => void runContinuousSimTick(), rate);
   }
@@ -4213,24 +4248,25 @@ function platformTagEl(platform, label) {
   async function sendOverlayTestEvent(type) {
     const event = OBS_TEST_EVENTS[type];
     if (!event) return;
-    const username = overlayUsername();
-    if (!username) {
-      toast("Configura primero el usuario de TikTok en Ajustes.", "error");
-      return;
-    }
     setOverlayTestStatus(`Enviando prueba: ${event.label}…`);
     try {
-      await api(`/api/sessions/${encodeURIComponent(username)}/simulate`, {
+      const result = await api("/api/multichat/simulate", {
         method: "POST",
-        body: { ...event.body, type: event.type, user: OBS_TEST_USER, timestamp: Date.now() },
+        body: {
+          platform: simTestPlatform(),
+          username: OBS_TEST_USER.username,
+          displayName: OBS_TEST_USER.displayName,
+          live: true,
+          ...event.body,
+        },
       });
-      setOverlayTestStatus(`Evento de prueba enviado: ${event.label}.`);
-      toast(`Evento de prueba enviado: ${event.label}.`, "ok");
+      if (result && result.event) addEvents([result.event]);
+      recordRuleActions(result && result.actions, true);
+      const matched = result && result.matched ? ` Reglas disparadas: ${result.matched}.` : "";
+      setOverlayTestStatus(`Evento de prueba enviado: ${event.label}.${matched}`);
+      toast(`${event.label} enviado al pipeline real.${matched}`, "ok");
     } catch (error) {
-      const message =
-        error && error.status === 404
-          ? `No hay sesión abierta para @${username}. Ábrela antes de enviar pruebas.`
-          : `No se pudo enviar la prueba: ${error}`;
+      const message = `No se pudo enviar la prueba: ${error}`;
       setOverlayTestStatus(message);
       toast(message, "error");
     }
@@ -4866,66 +4902,243 @@ function platformTagEl(platform, label) {
     }
   });
 
+  const updateMb = (bytes) => `${(Math.max(0, Number(bytes) || 0) / 1048576).toFixed(1)} MB`;
+  const updateDate = (iso) => {
+    if (!iso) return "";
+    const date = new Date(iso);
+    return Number.isNaN(date.getTime())
+      ? ""
+      : date.toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric" });
+  };
+
+  function stopUpdatesPoll() {
+    if (state.updatesPollTimer) {
+      clearInterval(state.updatesPollTimer);
+      state.updatesPollTimer = null;
+    }
+  }
+
   async function renderUpdates() {
     const panel = $("updates-panel");
-    const bridge = window.tikliveDesktop;
-    if (typeof state.updatesUnsubscribe === "function") {
-      state.updatesUnsubscribe();
-      state.updatesUnsubscribe = null;
-    }
-    if (!bridge || !bridge.updates) {
-      panel.replaceChildren(el("p", "card-note", "Las actualizaciones solo están disponibles en la aplicación de escritorio."));
-      return;
-    }
+    stopUpdatesPoll();
     panel.replaceChildren();
-    const info = el("p", "card-note", "Buscando estado…");
-    const actions = el("div", "card-actions wrap");
-    const check = el("button", "btn btn-small", "Buscar actualizaciones");
-    check.type = "button";
-    const download = el("button", "btn btn-small btn-primary", "Descargar");
-    download.type = "button";
-    download.disabled = true;
-    const install = el("button", "btn btn-small btn-primary", "Instalar y reiniciar");
-    install.type = "button";
-    install.disabled = true;
+
+    let lastDownload = null;
+
+    // ---- fila de control: canal + buscar ----
+    const controls = el("div", "update-controls");
+    const channelLabel = el("label", "field-label", "Canal de actualizaciones");
     const channel = document.createElement("select");
-    channel.style.width = "140px";
-    for (const value of ["latest", "nightly"]) {
+    channel.className = "input update-channel";
+    for (const [value, label] of [
+      ["stable", "Estable"],
+      ["canary", "Canary (pre-releases)"],
+    ]) {
       const option = document.createElement("option");
       option.value = value;
-      option.textContent = value === "latest" ? "Estable" : "Nightly";
+      option.textContent = label;
       channel.appendChild(option);
     }
-    check.addEventListener("click", () => bridge.updates.check().catch((error) => toast(String(error), "error")));
-    download.addEventListener("click", () => bridge.updates.download().catch((error) => toast(String(error), "error")));
-    install.addEventListener("click", () => bridge.updates.install().catch((error) => toast(String(error), "error")));
-    channel.addEventListener("change", () => bridge.updates.setChannel(channel.value).catch((error) => toast(String(error), "error")));
-    actions.append(check, download, install, channel);
-    panel.append(info, actions);
-    const render = (value) => {
-      if (!value) return;
-      const parts = [value.status || "desconocido"];
-      if (value.currentVersion) parts.push(`versión ${value.currentVersion}`);
-      if (value.availableVersion) parts.push(`disponible ${value.availableVersion}`);
-      if (typeof value.progress === "number" && value.status === "downloading") {
-        parts.push(`${Math.round(value.progress)}%`);
+    channel.value = state.settings && state.settings.updateChannel === "canary" ? "canary" : "stable";
+    const checkButton = el("button", "btn btn-small", "Buscar actualizaciones");
+    checkButton.type = "button";
+    controls.append(channelLabel, channel, checkButton);
+
+    // ---- zona de progreso + resultado ----
+    const progress = el("div", "update-progress");
+    progress.hidden = true;
+    const progressFill = el("span", "update-progress-fill");
+    const progressText = el("span", "update-progress-text", "");
+    progress.append(progressFill, progressText);
+    const result = el("div", "update-result");
+    panel.append(controls, progress, result);
+
+    channel.addEventListener("change", async () => {
+      try {
+        const data = await api("/api/updates/channel", { method: "PUT", body: { channel: channel.value } });
+        if (state.settings) state.settings.updateChannel = data.updateChannel ?? channel.value;
+        result.replaceChildren(
+          el(
+            "p",
+            "card-note",
+            `Canal "${data.updateChannel ?? channel.value}" guardado. Pulsa Buscar actualizaciones.`,
+          ),
+        );
+        toast(`Canal de actualizaciones: ${data.updateChannel ?? channel.value}.`, "ok");
+      } catch (error) {
+        toast(`No se pudo guardar el canal: ${errorMessage(error)}`, "error");
       }
-      if (value.message) parts.push(value.message);
-      info.textContent = parts.join(" · ");
-      if (typeof value.channel === "string") channel.value = value.channel;
-      const disabled = value.status === "disabled";
-      check.disabled = disabled || value.status === "checking" || value.status === "downloading";
-      download.disabled = disabled || value.status !== "available";
-      install.disabled = disabled || value.status !== "downloaded";
-      channel.disabled = disabled || value.status === "downloading";
-    };
-    try {
-      render(await bridge.updates.getState());
-      const unsub = bridge.updates.onState(render);
-      if (typeof unsub === "function") state.updatesUnsubscribe = unsub;
-    } catch (error) {
-      info.textContent = String(error);
+    });
+
+    function showCard(node) {
+      result.replaceChildren(node);
     }
+
+    function setProgress(active, percent = 0, text = "") {
+      progress.hidden = !active;
+      progressFill.style.width = `${Math.max(0, Math.min(100, Math.round(percent)))}%`;
+      progressText.textContent = text;
+    }
+
+    function offerInstall(buttonHost) {
+      const bridge = window.tikliveDesktop;
+      if (bridge && typeof bridge.installUpdatePackage === "function" && lastDownload) {
+        const install = el("button", "btn btn-small btn-primary", "Instalar y reiniciar");
+        install.type = "button";
+        install.addEventListener("click", async () => {
+          install.disabled = true;
+          try {
+            await bridge.installUpdatePackage(lastDownload.filePath);
+            toast("Instalador iniciado. La aplicación se cerrará para completar la actualización.", "ok");
+          } catch (error) {
+            install.disabled = false;
+            toast(`No se pudo iniciar el instalador: ${errorMessage(error)}`, "error");
+          }
+        });
+        buttonHost.append(install, el("span", "card-note", "Se cerrará la aplicación al instalar."));
+      } else if (lastDownload) {
+        buttonHost.append(
+          el(
+            "span",
+            "card-note",
+            `Instalador descargado en ${lastDownload.filePath}. Ejecútalo para actualizar (fuera de la app de escritorio la instalación es manual).`,
+          ),
+        );
+      }
+    }
+
+    function pollInstallStatus(startButton) {
+      setProgress(true, 0, "Preparando descarga…");
+      startButton.disabled = true;
+      stopUpdatesPoll();
+      const tick = async () => {
+        let s;
+        try {
+          s = await api("/api/updates/status");
+        } catch {
+          return;
+        }
+        if (s.status === "downloading") {
+          setProgress(
+            true,
+            s.percent ?? 0,
+            `Descargando ${s.assetName}… ${Math.round(s.percent ?? 0)}% · ${updateMb(s.receivedBytes)} de ${updateMb(s.totalBytes)}`,
+          );
+          return;
+        }
+        stopUpdatesPoll();
+        if (s.status === "downloaded") {
+          lastDownload = s;
+          setProgress(true, 100, `Instalador listo: ${s.assetName} (${updateMb(s.size)})`);
+          const card = el("div", "update-card update-available");
+          const host = el("div", "card-actions wrap");
+          card.append(el("strong", "", `Descarga completa (${s.tag})`), host);
+          showCard(card);
+          offerInstall(host);
+          return;
+        }
+        setProgress(false);
+        showCard(el("div", "update-card update-error", `Error al descargar: ${s.message ?? "desconocido"}`));
+        startButton.disabled = false;
+      };
+      state.updatesPollTimer = setInterval(tick, 1000);
+      tick();
+    }
+
+    function renderCheck(r) {
+      lastDownload = null;
+      setProgress(false);
+      if (r.error && !r.latestTag) {
+        const card = el("div", "update-card update-error");
+        card.append(el("strong", "", "No se pudo comprobar el canal"), el("p", "", r.error));
+        showCard(card);
+        return;
+      }
+      if (!r.available) {
+        const card = el("div", "update-card update-latest");
+        card.append(
+          el("strong", "", `Ya estás al día (v${r.currentVersion})`),
+          el(
+            "p",
+            "card-note",
+            r.latestTag
+              ? `La última versión del canal ${r.channel} es ${r.latestTag}.`
+              : `El canal ${r.channel} aún no tiene versiones publicadas.`,
+          ),
+        );
+        showCard(card);
+        return;
+      }
+      const card = el("div", "update-card update-available");
+      const title = el("div", "update-card-title");
+      title.append(el("strong", "", `Nueva versión: ${r.latestTag}`));
+      const published = updateDate(r.publishedAt);
+      title.append(
+        el(
+          "span",
+          "card-note",
+          [
+            r.latestTitle && r.latestTitle !== r.latestTag ? r.latestTitle : "",
+            published ? `publicada el ${published}` : "",
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        ),
+      );
+      card.append(title);
+      if (r.notes) {
+        const notes = el("div", "update-notes");
+        for (const line of String(r.notes).split(/\r?\n/).slice(0, 120)) notes.append(el("p", "", line));
+        card.append(notes);
+      }
+      if (r.assetName) {
+        card.append(
+          el(
+            "p",
+            "card-note",
+            `Instalador: ${r.assetName}${r.assetSize ? ` (${updateMb(r.assetSize)})` : ""} · desde tu versión ${r.currentVersion}`,
+          ),
+        );
+      }
+      const actions = el("div", "card-actions wrap");
+      const start = el("button", "btn btn-small btn-primary", "Descargar e instalar actualización");
+      start.type = "button";
+      start.addEventListener("click", async () => {
+        start.disabled = true;
+        try {
+          await api("/api/updates/install", { method: "POST" });
+          pollInstallStatus(start);
+        } catch (error) {
+          if (error.status === 409) {
+            pollInstallStatus(start);
+            return;
+          }
+          start.disabled = false;
+          toast(`No se pudo iniciar la descarga: ${errorMessage(error)}`, "error");
+        }
+      });
+      actions.append(start);
+      card.append(actions);
+      showCard(card);
+    }
+
+    checkButton.addEventListener("click", async () => {
+      checkButton.disabled = true;
+      showCard(el("p", "card-note", "Consultando GitHub…"));
+      try {
+        renderCheck(await api(`/api/updates/check?channel=${encodeURIComponent(channel.value)}`));
+      } catch (error) {
+        showCard(
+          el("div", "update-card update-error", `No se pudo contactar el servidor: ${errorMessage(error)}`),
+        );
+      } finally {
+        checkButton.disabled = false;
+      }
+    });
+
+    showCard(
+      el("p", "card-note", "Elige el canal y pulsa «Buscar actualizaciones» para comparar con GitHub."),
+    );
   }
 
   // ---------- Panel Interactividad: encuestas, ruleta y tienda de canjes ----------

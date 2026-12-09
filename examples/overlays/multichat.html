@@ -262,7 +262,7 @@
               </div>
               <section class="simulator" id="simulator" hidden aria-label="Simulador de eventos">
                 <div class="simulator-head">
-                  <div><strong>Simulador local</strong><small>Genera eventos aunque no haya una conexión activa.</small></div>
+                  <div><strong>Simulador de pruebas</strong><small>Genera eventos aunque no haya una conexión activa y recorren el pipeline real (reglas, sonido/TTS, puntos, overlays).</small></div>
                   <button class="icon-btn" id="sim-close" type="button" aria-label="Cerrar simulador">✕</button>
                 </div>
                 <div class="sim-grid">
@@ -610,7 +610,7 @@
                   <div class="obs-preview" id="obs-preview">
                     <iframe id="obs-preview-frame" title="Vista previa del overlay en OBS" src="about:blank"></iframe>
                   </div>
-                  <p class="card-note">Lienzo transparente de 1920×1080 escalado a este ancho, igual que una browser source de OBS. Los eventos de prueba se envían a la sesión abierta del canal.</p>
+                  <p class="card-note">Lienzo transparente de 1920×1080 escalado a este ancho, igual que una browser source de OBS. Los eventos de prueba recorren el pipeline real de multichat (reglas, sonidos/TTS y puntos) y llegan a los 6 overlays por <code>/ws/multichat</code> sin necesidad de sesión abierta.</p>
                 </article>
                 <article class="card">
                   <div class="card-head"><span class="module-badge tone-indigo"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-film"></use></svg></span><h2>Escenas</h2><button class="btn btn-small" id="obs-refresh" type="button">Actualizar</button></div>
@@ -1031,7 +1031,8 @@
 
                 <article class="card config-panel" data-config-panel="actualizaciones">
                   <h2><span class="module-badge tone-indigo"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-refresh"></use></svg></span>Actualizaciones</h2>
-                  <div id="updates-panel"><p class="card-note">Las actualizaciones solo están disponibles en la aplicación de escritorio.</p></div>
+                  <p class="card-note">Compara tu versión con las publicaciones de GitHub del canal elegido (Estable o Canary), descarga el instalador de Windows y lo ejecuta al reiniciar desde la app de escritorio.</p>
+                  <div id="updates-panel"><p class="card-note">Cargando panel de actualizaciones…</p></div>
                 </article>
               </div>
             </div>

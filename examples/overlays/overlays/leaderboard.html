@@ -6,6 +6,7 @@
   points are read from the server every 5 s, so they include chat, follows and more, not just gifts and likes
   limit: rows per column, 1 to 10 (default 5)   title: heading (default per metric)
   id: saved-state name (default)   reset=1: clear saved totals on load
+  &multichat=1 (tally gifts and likes from the shared /ws/multichat feed instead of one TikTok session)
   &token=… if the server requires one
   Totals are saved per stream, so a browser reload keeps them. A new stream starts from zero.
 -->
@@ -236,8 +237,9 @@
       });
 
       // Points mode doesn't use the live connection. Everything else is gifts and likes from events.
-      const live = pointsMode ? null : new TikLive({ events: ["gift", "like"] });
-      const prefix = `tiklive.leaderboard.${live ? live.username : "points"}.${id}.`;
+      const multichat = params.get("multichat") === "1";
+      const live = pointsMode || multichat ? null : new TikLive({ events: ["gift", "like"] });
+      const prefix = `tiklive.leaderboard.${live ? live.username : multichat ? "multichat" : "points"}.${id}.`;
 
       // Storage can be unavailable (private windows), so every access is optional.
       const storageKeys = () => {
@@ -458,6 +460,62 @@
       };
       live?.on("gift", onEvent);
       live?.on("like", onEvent);
+
+      // `?multichat=1` tallies gifts and likes from the shared /ws/multichat feed, mapped to
+      // this board's internal shapes. Totals persist across reloads (localStorage, key
+      // "multichat"); no snapshot replay is tallied, matching session-mode behaviour.
+      if (multichat && !pointsMode) {
+        switchStream("multichat");
+        render();
+        const multichatUser = (user) => ({
+          userId: user ? `${user.platform}:${user.id ?? String(user.username).toLowerCase()}` : "unknown",
+          nickname: user?.displayName || user?.username || "",
+          uniqueId: user?.username || "",
+          profilePictureUrl: user?.avatarUrl || "",
+        });
+        const token = params.get("token");
+        const scheme = location.protocol === "https:" ? "wss:" : "ws:";
+        const wsUrl = `${scheme}//${location.host}/ws/multichat?subscribe=1&replay=0&types=gift,like${
+          token ? `&token=${encodeURIComponent(token)}` : ""
+        }`;
+        const tallyUnified = (event) => {
+          const user = multichatUser(event.user);
+          if (!fresh(event.id)) return;
+          if (event.type === "gift") {
+            if (event.gift?.streaking) return;
+            const coins = Number(event.gift?.totalCoins) || 0;
+            if (coins <= 0) return;
+            tally(user, "coins", coins);
+          } else if (event.type === "like") {
+            const likes = Number(event.count) || 0;
+            if (likes <= 0) return;
+            tally(user, "likes", likes);
+          } else {
+            return;
+          }
+          save();
+          render();
+        };
+        (function connect() {
+          let socket;
+          try {
+            socket = new WebSocket(wsUrl);
+          } catch {
+            return;
+          }
+          socket.addEventListener("message", (messageEvent) => {
+            let message;
+            try {
+              message = JSON.parse(messageEvent.data);
+            } catch {
+              return;
+            }
+            if (message.type === "events") (message.events ?? []).forEach(tallyUnified);
+          });
+          socket.addEventListener("error", () => socket.close());
+          socket.addEventListener("close", () => setTimeout(connect, 3000));
+        })();
+      }
 
       // Viewer points are totals kept by the server. Each poll replaces the board, in the server's order.
       async function pollPoints() {
