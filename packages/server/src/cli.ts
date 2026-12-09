@@ -21,6 +21,22 @@ export interface CliConfig {
   readonly helpFooter?: string;
 }
 
+/**
+ * Reads a port from the CLI flag or the environment.
+ *
+ * `0` asks the OS for a free (ephemeral) port, which the desktop shell uses when every
+ * fixed port is taken. Anything that is not a number in 0-65535 is a mistake the user
+ * has to fix, so it stops the server instead of binding a random port.
+ */
+const parsePort = (raw: string): number => {
+  const port = Number(raw);
+  if (!Number.isInteger(port) || port < 0 || port > 65535) {
+    console.error(`error: invalid port "${raw}". Use a number between 0 and 65535 (0 picks a free port).`);
+    process.exit(1);
+  }
+  return port;
+};
+
 /** True for localhost, any 127.x.x.x address, and ::1 in its short or expanded form. */
 const isLoopback = (host: string): boolean => {
   const h = host
@@ -59,7 +75,7 @@ export const parseCli = (argv: ReadonlyArray<string>, config: CliConfig = {}): S
 
 Usage: tiklive [options]
 
-  -p, --port <n>           Port (env PORT, default 8080)
+  -p, --port <n>           Port (env PORT, default 8080; 0 picks a free port)
       --host <addr>        Interface to bind (env HOST, default 127.0.0.1)
       --token <secret>     Require this token for the API and WebSocket (env TIKLIVE_TOKEN; required beyond localhost)
   -w, --watch <user>       Stay connected to a streamer; repeatable (env TIKLIVE_WATCH, comma-separated)
@@ -96,11 +112,8 @@ Clients connect to ws://HOST:PORT/ws. Use the username "demo" for fake events.${
   ].map(normalizeUsername);
 
   // Port priority: --port > TIKLIVE_PORT > PORT > 8080
-  const port = Number(
-    values.port ??
-      process.env.TIKLIVE_PORT ??
-      process.env.PORT ??
-      8080,
+  const port = parsePort(
+    values.port ?? process.env.TIKLIVE_PORT ?? process.env.PORT ?? "8080",
   );
 
   const options: ServerOptions = {

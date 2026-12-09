@@ -2,6 +2,17 @@
 (() => {
   "use strict";
 
+  // The desktop shell injects `window.__tikliveTauri` in the windows it builds. The main
+  // window comes from the Tauri config and only exposes the global API, so the bridge is
+  // rebuilt on top of `window.__TAURI__.core` when it is missing.
+  if (!window.__tikliveTauri && window.__TAURI__?.core?.invoke) {
+    const platformName = window.__TAURI__.platform?.name;
+    window.__tikliveTauri = {
+      invoke: (command, args) => window.__TAURI__.core.invoke(command, args),
+      platform: platformName === "windows" ? "win32" : platformName === "macos" ? "darwin" : "linux",
+    };
+  }
+
   const TOKEN = (() => {
     try {
       const fromUrl = new URLSearchParams(location.search).get("token");
@@ -2682,14 +2693,20 @@
   const audioDeviceNote = $("audio-device-note");
   const audioLocalEnabled = $("audio-local-enabled");
 
-  // Local playback enabled state (persisted in localStorage)
+  // Local playback enabled state (persisted in localStorage).
+  // It picks the audio route: the desktop app plays through WASAPI and the browser stays
+  // silent, while a browser/OBS source plays locally. Only one of them plays, so the
+  // audio is never duplicated.
   const LOCAL_PLAYBACK_KEY = "tiklive.localPlayback";
   function getLocalPlaybackEnabled() {
     try {
       const saved = localStorage.getItem(LOCAL_PLAYBACK_KEY);
-      return saved === null ? true : saved === "true";
+      // Default: the desktop app keeps the native route (this tab stays silent), a browser
+      // or OBS source has no native route and plays locally.
+      if (saved === null) return !IS_DESKTOP_APP;
+      return saved === "true";
     } catch {
-      return true;
+      return !IS_DESKTOP_APP;
     }
   }
   function setLocalPlaybackEnabled(enabled) {
@@ -5759,6 +5776,26 @@
       result.replaceChildren(node);
     }
 
+    /**
+     * The first click can fail because the network hiccups, GitHub rate-limits the
+     * request or the sidecar is still warming up. Every action retries a couple of times
+     * before it gives up, so the panel works on the first try.
+     */
+    async function withRetry(action, attempts = 2, delayMs = 600) {
+      let lastError;
+      for (let attempt = 0; attempt <= attempts; attempt++) {
+        try {
+          return await action();
+        } catch (error) {
+          lastError = error;
+          if (attempt < attempts) {
+            await new Promise((resolve) => setTimeout(resolve, delayMs * (attempt + 1)));
+          }
+        }
+      }
+      throw lastError;
+    }
+
     function setProgress(active, percent = 0, text = "") {
       progress.hidden = !active;
       progressFill.style.width = `${Math.max(0, Math.min(100, Math.round(percent)))}%`;
@@ -5774,12 +5811,14 @@
         install.addEventListener("click", async () => {
           install.disabled = true;
           openFolderBtn.disabled = true;
+          install.textContent = "Instalando…";
           try {
-            await bridge.installUpdatePackage(lastDownload.filePath);
+            await withRetry(() => bridge.installUpdatePackage(lastDownload.filePath), 1, 800);
             toast("Instalador iniciado. La aplicación se cerrará para completar la actualización.", "ok");
           } catch (error) {
             install.disabled = false;
             openFolderBtn.disabled = false;
+            install.textContent = "Instalar ahora";
             toast(`No se pudo iniciar el instalador: ${errorMessage(error)}`, "error");
           }
         });
@@ -5913,7 +5952,7 @@
       start.addEventListener("click", async () => {
         start.disabled = true;
         try {
-          await api("/api/updates/install", { method: "POST" });
+          await withRetry(() => api("/api/updates/install", { method: "POST" }), 1, 800);
           pollInstallStatus(start);
         } catch (error) {
           if (error.status === 409) {
@@ -5933,7 +5972,11 @@
       checkButton.disabled = true;
       showCard(el("p", "card-note", "Consultando GitHub…"));
       try {
-        renderCheck(await api(`/api/updates/check?channel=${encodeURIComponent(channel.value)}`));
+        renderCheck(
+          await withRetry(() =>
+            api(`/api/updates/check?channel=${encodeURIComponent(channel.value)}`),
+          ),
+        );
       } catch (error) {
         showCard(
           el("div", "update-card update-error", `No se pudo contactar el servidor: ${errorMessage(error)}`),

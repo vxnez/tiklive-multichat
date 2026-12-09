@@ -370,60 +370,91 @@ export class UpdateService {
     }
     const fetchFn = this.#deps.fetchFn ?? defaultFetch;
     const target = path.join(this.#deps.tmpDir ?? os.tmpdir(), assetName);
-    try {
-      const response = await fetchFn(downloadUrl, { cache: "no-store" });
-      if (response.status !== 200)
-        throw new Error(`GitHub respondió ${response.status} al descargar el instalador`);
-      if (!response.body) throw new Error("La descarga llegó vacía");
-      const headerTotal = Number(response.headers.get("content-length") ?? check.assetSize ?? 0);
-      const totalBytes = Number.isFinite(headerTotal) && headerTotal > 0 ? headerTotal : 0;
-      let receivedBytes = 0;
-      this.#setState({
-        status: "downloading",
-        tag,
-        assetName,
-        receivedBytes: 0,
-        totalBytes,
-        percent: 0,
-      });
-      const source = Readable.fromWeb(response.body as never);
-      const tracked = async function* (): AsyncGenerator<Buffer> {
-        for await (const chunk of source) {
-          const buffer = chunk as Buffer;
-          receivedBytes += buffer.byteLength;
-          yield buffer;
+    const maxRetries = this.#deps.maxRetries ?? 1;
+    const backoffMs = this.#deps.retryBackoffMs ?? 400;
+    let lastError: unknown;
+
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      try {
+        const size = await this.#download(fetchFn, downloadUrl, target, {
+          tag,
+          assetName,
+          ...(check.assetSize !== undefined ? { totalBytesHint: check.assetSize } : {}),
+        });
+        this.#setState({
+          status: "downloaded",
+          tag,
+          assetName,
+          filePath: target,
+          size,
+        });
+        return this.#state;
+      } catch (cause) {
+        lastError = cause;
+        try {
+          await rm(target, { force: true });
+        } catch {
+          // Best effort cleanup of the partial download.
         }
-      };
-      const progressTimer = setIntervalSafe(() => {
-        const percent = totalBytes > 0 ? Math.min(100, (receivedBytes / totalBytes) * 100) : 0;
-        this.#setState({ status: "downloading", tag, assetName, receivedBytes, totalBytes, percent });
-      }, 1000);
-      try {
-        await pipeline(tracked(), createWriteStream(target));
-      } finally {
-        progressTimer();
+        if (attempt < maxRetries) {
+          this.#setState({
+            status: "error",
+            phase: "download",
+            message: `Falló la descarga (intento ${attempt + 1}/${maxRetries + 1}), reintentando…`,
+          });
+          await new Promise((resolve) => setTimeout(resolve, backoffMs * (attempt + 1)));
+          continue;
+        }
       }
-      if (receivedBytes <= 0) throw new Error("El instalador descargado está vacío");
-      if (totalBytes > 0 && receivedBytes < totalBytes)
-        throw new Error("La descarga se interrumpió antes de terminar");
-      this.#setState({
-        status: "downloaded",
-        tag,
-        assetName,
-        filePath: target,
-        size: receivedBytes,
-      });
-      return this.#state;
-    } catch (cause) {
-      try {
-        await rm(target, { force: true });
-      } catch {
-        // Best effort cleanup of the partial download.
-      }
-      const message = cause instanceof Error ? cause.message : String(cause);
-      this.#setState({ status: "error", phase: "download", message });
-      return this.#state;
     }
+
+    const message = lastError instanceof Error ? lastError.message : String(lastError);
+    this.#setState({ status: "error", phase: "download", message });
+    return this.#state;
+  }
+
+  /** Downloads the installer into `target`, reporting progress in the shared state. */
+  async #download(
+    fetchFn: typeof defaultFetch,
+    downloadUrl: string,
+    target: string,
+    info: { readonly tag: string; readonly assetName: string; readonly totalBytesHint?: number },
+  ): Promise<number> {
+    const { tag, assetName } = info;
+    const response = await fetchFn(downloadUrl, { cache: "no-store" });
+    if (response.status !== 200) throw new Error(`GitHub respondió ${response.status} al descargar el instalador`);
+    if (!response.body) throw new Error("La descarga llegó vacía");
+    const headerTotal = Number(response.headers.get("content-length") ?? info.totalBytesHint ?? 0);
+    const totalBytes = Number.isFinite(headerTotal) && headerTotal > 0 ? headerTotal : 0;
+    let receivedBytes = 0;
+    this.#setState({
+      status: "downloading",
+      tag,
+      assetName,
+      receivedBytes: 0,
+      totalBytes,
+      percent: 0,
+    });
+    const source = Readable.fromWeb(response.body as never);
+    const tracked = async function* (): AsyncGenerator<Buffer> {
+      for await (const chunk of source) {
+        const buffer = chunk as Buffer;
+        receivedBytes += buffer.byteLength;
+        yield buffer;
+      }
+    };
+    const progressTimer = setIntervalSafe(() => {
+      const percent = totalBytes > 0 ? Math.min(100, (receivedBytes / totalBytes) * 100) : 0;
+      this.#setState({ status: "downloading", tag, assetName, receivedBytes, totalBytes, percent });
+    }, 1000);
+    try {
+      await pipeline(tracked(), createWriteStream(target));
+    } finally {
+      progressTimer();
+    }
+    if (receivedBytes <= 0) throw new Error("El instalador descargado está vacío");
+    if (totalBytes > 0 && receivedBytes < totalBytes) throw new Error("La descarga se interrumpió antes de terminar");
+    return receivedBytes;
   }
 }
 

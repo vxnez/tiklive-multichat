@@ -34,15 +34,43 @@
     </div>
     <script>
       let pollInterval = null;
-      let hasShownDetails = false;
+
+      /**
+       * Tauri v2 exposes the IPC through `__TAURI__.core.invoke`; the internal channel is
+       * the fallback for builds without the global API. Calling `__TAURI__.invoke` (the v1
+       * shape) throws, which used to freeze this screen on "Iniciando servidor local…".
+       */
+      function tauriInvoke(command, args) {
+        const core = window.__TAURI__ && window.__TAURI__.core;
+        if (core && typeof core.invoke === 'function') return core.invoke(command, args);
+        const internals = window.__TAURI_INTERNALS__;
+        if (internals && typeof internals.invoke === 'function') return internals.invoke(command, args);
+        return Promise.reject(new Error('La API de Tauri no está disponible en esta ventana'));
+      }
 
       async function pollStatus() {
         try {
-          const result = await window.__TAURI__.invoke('get_server_boot_status');
+          const result = await tauriInvoke('get_server_boot_status');
           updateUI(result);
         } catch (e) {
           console.error('Error polling boot status:', e);
+          showFailure('No se pudo consultar el servidor local', e);
         }
+      }
+
+      function showFailure(title, error) {
+        const statusEl = document.getElementById('status');
+        const detailsEl = document.getElementById('details');
+        const retryBtn = document.getElementById('retryBtn');
+        const spinner = document.getElementById('spinner');
+        statusEl.textContent = title;
+        statusEl.className = 'status error';
+        spinner.style.display = 'none';
+        retryBtn.classList.add('visible');
+        retryBtn.disabled = false;
+        detailsEl.classList.add('visible');
+        const message = error && error.message ? error.message : String(error ?? '');
+        detailsEl.textContent = message ? `✗ Error: ${message}` : '';
       }
 
       function updateUI(status) {
@@ -60,12 +88,14 @@
           statusClass = 'error';
           spinner.style.display = 'none';
           retryBtn.classList.add('visible');
+          retryBtn.disabled = false;
           detailsEl.classList.add('visible');
         } else if (status.exited) {
           statusText = 'El servidor se detuvo inesperadamente';
           statusClass = 'error';
           spinner.style.display = 'none';
           retryBtn.classList.add('visible');
+          retryBtn.disabled = false;
           detailsEl.classList.add('visible');
         } else if (status.healthy) {
           statusText = 'Servidor listo. Cargando panel…';
@@ -118,16 +148,12 @@
         detailsEl.classList.remove('visible');
 
         try {
-          await window.__TAURI__.invoke('retry_server_start');
+          await tauriInvoke('retry_server_start');
           // Reset polling to catch the new boot
           pollStatus();
         } catch (e) {
           console.error('Retry failed:', e);
-          statusEl.textContent = 'Error al reintentar';
-          statusEl.className = 'status error';
-          spinner.style.display = 'none';
-          retryBtn.classList.add('visible');
-          retryBtn.disabled = false;
+          showFailure('Error al reintentar', e);
         }
       }
 

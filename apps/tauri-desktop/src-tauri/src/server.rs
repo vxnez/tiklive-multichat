@@ -3,6 +3,11 @@
 //! resources or pointed to by `TIKLIVE_SIDECAR`. In development it falls back to running
 //! `packages/server/src/bin.ts` through the `bun` on PATH — the same command as
 //! `bun run start`, so the hybrid shell works before any sidecar is packaged.
+//!
+//! The boot sequence is resilient: it walks a range of ports, and if every one of them is
+//! busy it asks the OS for an ephemeral port (`TIKLIVE_PORT=0`). A port is only accepted
+//! after the sidecar reported the port it bound to (`TIKLIVE_READY_PORT=`) *and* the HTTP
+//! health endpoint answered 200 on that port.
 
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
@@ -11,16 +16,18 @@ use std::time::{Duration, Instant};
 
 use tauri::Manager;
 
-/// CLI passed to every sidecar flavor: loopback bind, desktop port, dedicated data dir.
-fn server_args(port: u16, data_dir: &Path) -> Vec<String> {
-    vec![
-        "--host".to_string(),
-        "127.0.0.1".to_string(),
-        "--port".to_string(),
-        port.to_string(),
-        "--data-dir".to_string(),
-        data_dir.display().to_string(),
-    ]
+/// CLI passed to every sidecar flavor: loopback bind, optional desktop port, dedicated
+/// data dir. Without `--port` the sidecar reads `TIKLIVE_PORT` from the environment,
+/// where `0` means "bind an ephemeral port".
+fn server_args(port: Option<u16>, data_dir: &Path) -> Vec<String> {
+    let mut args = vec!["--host".to_string(), "127.0.0.1".to_string()];
+    if let Some(port) = port {
+        args.push("--port".to_string());
+        args.push(port.to_string());
+    }
+    args.push("--data-dir".to_string());
+    args.push(data_dir.display().to_string());
+    args
 }
 
 #[cfg(windows)]
@@ -46,13 +53,22 @@ fn configure_no_console(command: &mut Command) {
 
 /// Port range for automatic fallback when the preferred port is busy.
 const PORT_RANGE_START: u16 = 8090;
-const PORT_RANGE_END: u16 = 8099;
+const PORT_RANGE_END: u16 = 8120;
+
+/// How long a single port attempt may take before the next one is tried.
+const PORT_ATTEMPT_TIMEOUT: Duration = Duration::from_millis(4000);
+/// How long the whole boot sequence may take (all ports plus the ephemeral fallback).
+const BOOT_TIMEOUT: Duration = Duration::from_millis(30000);
+/// Poll interval while waiting for the sidecar to bind and answer.
+const POLL_INTERVAL: Duration = Duration::from_millis(60);
 
 /// State shared between the boot thread and Tauri commands for server boot diagnostics.
 #[derive(Clone, Default)]
 pub struct ServerBootState {
     /// The port the server actually bound to (after fallback), or 0 if not yet known.
     port: Arc<Mutex<Option<u16>>>,
+    /// Port reported by the sidecar itself (`TIKLIVE_READY_PORT=`), before any fallback.
+    ready_port: Arc<Mutex<Option<u16>>>,
     /// Last error message from the sidecar process, if any.
     error: Arc<Mutex<Option<String>>>,
     /// Captured stdout/stderr from the sidecar (last 5000 chars).
@@ -69,6 +85,7 @@ impl ServerBootState {
     pub fn new() -> Self {
         Self {
             port: Arc::new(Mutex::new(None)),
+            ready_port: Arc::new(Mutex::new(None)),
             error: Arc::new(Mutex::new(None)),
             output: Arc::new(Mutex::new(String::new())),
             healthy: Arc::new(Mutex::new(false)),
@@ -85,6 +102,23 @@ impl ServerBootState {
 
     pub fn get_port(&self) -> Option<u16> {
         self.port.lock().ok().and_then(|p| *p)
+    }
+
+    /// Port the sidecar announced when it bound the socket.
+    pub fn set_ready_port(&self, port: u16) {
+        if let Ok(mut p) = self.ready_port.lock() {
+            *p = Some(port);
+        }
+    }
+
+    pub fn get_ready_port(&self) -> Option<u16> {
+        self.ready_port.lock().ok().and_then(|p| *p)
+    }
+
+    pub fn clear_ready_port(&self) {
+        if let Ok(mut p) = self.ready_port.lock() {
+            *p = None;
+        }
     }
 
     pub fn set_error(&self, error: String) {
@@ -177,6 +211,25 @@ impl ServerBootState {
     }
 }
 
+/// True when the captured output says the port was already taken.
+fn is_address_in_use(message: &str) -> bool {
+    let message = message.to_ascii_lowercase();
+    message.contains("eaddrinuse")
+        || message.contains("address already in use")
+        || (message.contains("puerto") && message.contains("en uso"))
+        || (message.contains("port") && message.contains("in use"))
+        || message.contains("only one usage of each socket address")
+}
+
+/// True when nothing is listening on `port` yet.
+///
+/// The check is local and instant, so a busy port is skipped in milliseconds instead of
+/// paying the sidecar startup time for every candidate. It is only a hint: the sidecar
+/// still reports `EADDRINUSE` and the loop moves on.
+fn is_port_available(port: u16) -> bool {
+    std::net::TcpListener::bind(("127.0.0.1", port)).is_ok()
+}
+
 /// Starts the sidecar process with automatic port fallback.
 /// Returns the actual port the server bound to.
 pub fn start_with_fallback(
@@ -185,56 +238,118 @@ pub fn start_with_fallback(
     data_dir: &Path,
     boot_state: &ServerBootState,
 ) -> Result<(Child, u16), String> {
+    start_with_fallback_with(
+        |port| resolve_command(app, port, data_dir),
+        preferred_port,
+        boot_state,
+    )
+}
+
+/// Core of the boot sequence, with the sidecar command built by a closure.
+///
+/// Splitting the command creation out keeps the port fallback testable without a
+/// running Tauri application: the cold boot test points the closure at the compiled
+/// `tiklive-server` binary.
+fn start_with_fallback_with<F>(
+    mut make_command: F,
+    preferred_port: u16,
+    boot_state: &ServerBootState,
+) -> Result<(Child, u16), String>
+where
+    F: FnMut(Option<u16>) -> Result<Command, String>,
+{
+    let deadline = Instant::now() + BOOT_TIMEOUT;
+    let last_port = PORT_RANGE_END.max(preferred_port);
     let mut last_error = String::new();
 
-    for port in preferred_port..=PORT_RANGE_END {
+    for port in preferred_port..=last_port {
+        if Instant::now() >= deadline {
+            break;
+        }
+        boot_state.set_exited_direct(false);
+        boot_state.set_exit_code_direct(None);
+        boot_state.clear_ready_port();
+
+        // Cheap pre-check: a busy port is skipped without paying the sidecar startup.
+        if !is_port_available(port) {
+            last_error = format!("el puerto {port} ya está en uso");
+            boot_state.append_output(&format!("Puerto {port} ocupado, probando siguiente..."));
+            continue;
+        }
+
         boot_state.append_output(&format!("Intentando puerto {port}..."));
-        
-        match try_start_on_port(app, port, data_dir, boot_state) {
+
+        match try_start_on_port(&mut make_command, Some(port), boot_state) {
             Ok(child) => {
-                boot_state.set_port(port);
-                boot_state.append_output(&format!("Servidor iniciado en puerto {port}"));
-                return Ok((child, port));
+                let bound = boot_state.get_ready_port().unwrap_or(port);
+                boot_state.set_port(bound);
+                boot_state.append_output(&format!("Servidor iniciado en puerto {bound}"));
+                return Ok((child, bound));
             }
             Err(e) => {
                 last_error = e;
                 boot_state.append_output(&format!("Puerto {port} falló: {last_error}"));
-                
-                // Check if it's an "address already in use" error
-                if last_error.contains("EADDRINUSE") 
-                    || last_error.contains("address already in use")
-                    || last_error.contains("puerto") && last_error.contains("en uso")
-                    || last_error.contains("port") && last_error.contains("in use") {
+
+                if is_address_in_use(&last_error) {
                     boot_state.append_output(&format!("Puerto {port} ocupado, probando siguiente..."));
                     continue;
                 }
-                
-                // For other errors, don't try other ports
+
+                // Any other error is fatal: the sidecar itself is broken.
                 boot_state.set_error(last_error.clone());
                 return Err(last_error);
             }
         }
     }
 
-    let final_error = format!("No se pudo iniciar el servidor: todos los puertos {PORT_RANGE_START}-{PORT_RANGE_END} están ocupados. Último error: {last_error}");
+    // Last resort: let the OS pick a free port (TIKLIVE_PORT=0).
+    if Instant::now() < deadline {
+        boot_state.append_output("Todos los puertos ocupados, pidiendo un puerto efímero...");
+        boot_state.set_exited_direct(false);
+        boot_state.set_exit_code_direct(None);
+        boot_state.clear_ready_port();
+        match try_start_on_port(&mut make_command, None, boot_state) {
+            Ok(child) => {
+                if let Some(bound) = boot_state.get_ready_port() {
+                    boot_state.set_port(bound);
+                    boot_state.append_output(&format!("Servidor iniciado en puerto efímero {bound}"));
+                    return Ok((child, bound));
+                }
+                last_error = "el servidor no informó el puerto efímero que usó".to_string();
+            }
+            Err(e) => {
+                last_error = e;
+            }
+        }
+    }
+
+    let final_error = format!(
+        "No se pudo iniciar el servidor: puertos {PORT_RANGE_START}-{PORT_RANGE_END} ocupados \
+         y el puerto efímero falló. Último error: {last_error}"
+    );
     boot_state.set_error(final_error.clone());
     Err(final_error)
 }
 
-fn try_start_on_port(
-    app: &tauri::AppHandle,
-    port: u16,
-    data_dir: &Path,
+/// Spawns the sidecar on `port` (or on an ephemeral port when `None`) and waits until it
+/// reports the port it bound to and answers the health check.
+fn try_start_on_port<F>(
+    make_command: &mut F,
+    port: Option<u16>,
     boot_state: &ServerBootState,
-) -> Result<Child, String> {
-    let mut command = resolve_command(app, port, data_dir)?;
+) -> Result<Child, String>
+where
+    F: FnMut(Option<u16>) -> Result<Command, String>,
+{
+    let mut command = make_command(port)?;
     configure_no_console(&mut command);
-    
-    // Pass the port via both TIKLIVE_PORT and PORT env vars for the sidecar
-    command.env("TIKLIVE_PORT", port.to_string());
-    command.env("PORT", port.to_string());
-    
-    // Capture stdout and stderr for diagnostics
+
+    // The port travels through both env vars so every sidecar flavor honors it.
+    // `0` asks the OS for an ephemeral port.
+    let port_value = port.map(|p| p.to_string()).unwrap_or_else(|| "0".to_string());
+    command.env("TIKLIVE_PORT", &port_value);
+    command.env("PORT", &port_value);
+
     command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -254,9 +369,9 @@ fn try_start_on_port(
                 if let Ok(line) = line {
                     boot_state.append_output(&format!("[stdout] {line}"));
                     // Parse TIKLIVE_READY_PORT=<port> from stdout
-                    if line.starts_with("TIKLIVE_READY_PORT=") {
-                        if let Ok(ready_port) = line["TIKLIVE_READY_PORT=".len()..].parse::<u16>() {
-                            boot_state.set_port(ready_port);
+                    if let Some(value) = line.strip_prefix("TIKLIVE_READY_PORT=") {
+                        if let Ok(ready_port) = value.trim().parse::<u16>() {
+                            boot_state.set_ready_port(ready_port);
                         }
                     }
                 }
@@ -278,40 +393,51 @@ fn try_start_on_port(
         });
     }
 
-    // Give it a moment to fail fast if port is in use
-    std::thread::sleep(Duration::from_millis(500));
+    let deadline = Instant::now() + PORT_ATTEMPT_TIMEOUT;
+    loop {
+        // The sidecar only prints TIKLIVE_READY_PORT when it really bound the socket, so a
+        // busy port can never be mistaken for a healthy one.
+        if let Some(bound) = boot_state.get_ready_port() {
+            if probe_health(bound) {
+                return Ok(child);
+            }
+        }
 
-    // Check if process already exited
-    match child.try_wait() {
-        Ok(Some(exit_status)) => {
-            let code = exit_status.code();
-            boot_state.set_exited(code);
+        match child.try_wait() {
+            Ok(Some(exit_status)) => {
+                let code = exit_status.code();
+                // Give the reader threads a moment to flush the last lines.
+                std::thread::sleep(Duration::from_millis(60));
+                let output = boot_state.get_output();
+                boot_state.set_exit_code_direct(code);
+                return Err(format!(
+                    "sidecar exited immediately with code {code:?}: {}",
+                    output.trim()
+                ));
+            }
+            Ok(None) => {}
+            Err(e) => {
+                return Err(format!("failed to check sidecar status: {e}"));
+            }
+        }
+
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            let output = boot_state.get_output();
             return Err(format!(
-                "sidecar exited immediately with code {:?}",
-                code
+                "the sidecar did not answer on port {:?} within {} ms: {}",
+                port,
+                PORT_ATTEMPT_TIMEOUT.as_millis(),
+                output.trim()
             ));
         }
-        Ok(None) => {
-            // Still running, good
-        }
-        Err(e) => {
-            return Err(format!("failed to check sidecar status: {e}"));
-        }
+
+        std::thread::sleep(POLL_INTERVAL);
     }
-
-    Ok(child)
 }
 
-/// Starts the sidecar process. Never shows a console window on Windows.
-/// Kept for backward compatibility - uses start_with_fallback internally.
-pub fn start(app: &tauri::AppHandle, port: u16, data_dir: &Path) -> Result<Child, String> {
-    // This is the old signature; we can't return the actual port here.
-    // Use start_with_fallback for new code.
-    let boot_state = ServerBootState::new();
-    start_with_fallback(app, port, data_dir, &boot_state).map(|(child, _)| child)
-}
-
-fn resolve_command(app: &tauri::AppHandle, port: u16, data_dir: &Path) -> Result<Command, String> {
+fn resolve_command(app: &tauri::AppHandle, port: Option<u16>, data_dir: &Path) -> Result<Command, String> {
     // 1. Explicit override (used by scripts and by custom installs).
     if let Ok(path) = std::env::var("TIKLIVE_SIDECAR") {
         let path = Path::new(&path);
@@ -396,7 +522,7 @@ pub fn wait_for_health(port: u16, timeout: Duration) -> bool {
         if Instant::now() >= deadline {
             return false;
         }
-        std::thread::sleep(Duration::from_millis(250));
+        std::thread::sleep(POLL_INTERVAL);
     }
 }
 
@@ -406,7 +532,7 @@ mod tests {
 
     #[test]
     fn server_args_target_loopback() {
-        let args = server_args(8090, Path::new("/tmp/data"));
+        let args = server_args(Some(8090), Path::new("/tmp/data"));
         let joined = args.join(" ");
         assert!(joined.contains("--host 127.0.0.1"));
         assert!(joined.contains("--port 8090"));
@@ -414,8 +540,146 @@ mod tests {
     }
 
     #[test]
+    fn server_args_without_port_omits_the_flag() {
+        let args = server_args(None, Path::new("/tmp/data"));
+        let joined = args.join(" ");
+        assert!(!joined.contains("--port"));
+        assert!(joined.contains("--host 127.0.0.1"));
+        assert!(joined.contains("--data-dir"));
+    }
+
+    #[test]
+    fn busy_ports_are_detected_in_every_language() {
+        assert!(is_address_in_use("Error: listen EADDRINUSE: address already in use 127.0.0.1:8090"));
+        assert!(is_address_in_use("Address already in use"));
+        assert!(is_address_in_use("el puerto 8090 ya está en uso"));
+        assert!(is_address_in_use("port 8090 is already in use"));
+        assert!(!is_address_in_use("sidecar exited immediately with code 1"));
+    }
+
+    #[test]
     fn health_probe_is_false_when_nothing_listens() {
         // Port 1 is never a tiklive server; this guards against hangs more than logic.
         assert!(!probe_health(1));
+    }
+
+    /// Locates the compiled sidecar used by the cold boot test.
+    fn compiled_sidecar() -> Option<std::path::PathBuf> {
+        let mut candidates: Vec<std::path::PathBuf> = Vec::new();
+        if let Ok(path) = std::env::var("TIKLIVE_TEST_SIDECAR") {
+            candidates.push(std::path::PathBuf::from(path));
+        }
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        candidates.push(root.join("binaries").join(exe("tiklive-server-x86_64-pc-windows-msvc")));
+        candidates.push(
+            root.join("..").join("..").join("..").join("dist").join("bin").join(exe("tiklive-windows-x64")),
+        );
+        candidates.into_iter().find(|candidate| candidate.is_file())
+    }
+
+    /// Cold boot test: with the preferred port blocked by another process, the sidecar
+    /// must still come up on the next free port and answer the health check.
+    #[test]
+    fn cold_boot_skips_a_blocked_port() {
+        let Some(sidecar) = compiled_sidecar() else {
+            eprintln!("skipping cold boot test: no compiled sidecar found");
+            return;
+        };
+
+        // Block the preferred port the same way a busy service would. When the port is
+        // already taken by another program (a previous instance, for instance) that
+        // process is the blocker and nothing has to be bound here.
+        let blocker = std::net::TcpListener::bind(("127.0.0.1", PORT_RANGE_START)).ok();
+        assert!(
+            !is_port_available(PORT_RANGE_START),
+            "the preferred port should look busy"
+        );
+
+        let data_dir = std::env::temp_dir().join("tiklive-cold-boot");
+        std::fs::create_dir_all(&data_dir).expect("temp data dir");
+
+        let boot_state = ServerBootState::new();
+        let sidecar_for_command = sidecar.clone();
+        let data_dir_for_command = data_dir.clone();
+        let started_at = Instant::now();
+        let result = start_with_fallback_with(
+            move |port| {
+                let mut command = Command::new(&sidecar_for_command);
+                command.args(server_args(port, &data_dir_for_command));
+                Ok(command)
+            },
+            PORT_RANGE_START,
+            &boot_state,
+        );
+        let elapsed = started_at.elapsed();
+
+        let (mut child, port) = match result {
+            Ok(value) => value,
+            Err(error) => panic!("cold boot failed: {error}\noutput: {}", boot_state.get_output()),
+        };
+
+        assert_ne!(port, PORT_RANGE_START, "the blocked port must not be used");
+        assert!(probe_health(port), "the sidecar must answer the health check on {port}");
+        assert!(
+            elapsed < Duration::from_secs(2),
+            "the boot must be fast, took {elapsed:?}"
+        );
+
+        let _ = child.kill();
+        let _ = child.wait();
+        drop(blocker);
+    }
+
+    /// Cold boot test: with the whole range blocked the sidecar must ask the OS for an
+    /// ephemeral port and still answer the health check on it.
+    #[test]
+    fn cold_boot_falls_back_to_an_ephemeral_port() {
+        let Some(sidecar) = compiled_sidecar() else {
+            eprintln!("skipping cold boot test: no compiled sidecar found");
+            return;
+        };
+
+        // Block every port of the range.
+        let mut blockers: Vec<std::net::TcpListener> = Vec::new();
+        for port in PORT_RANGE_START..=PORT_RANGE_END {
+            if let Ok(listener) = std::net::TcpListener::bind(("127.0.0.1", port)) {
+                blockers.push(listener);
+            }
+        }
+        assert!(
+            !is_port_available(PORT_RANGE_START),
+            "the range should look busy"
+        );
+
+        let data_dir = std::env::temp_dir().join("tiklive-cold-boot-ephemeral");
+        std::fs::create_dir_all(&data_dir).expect("temp data dir");
+
+        let boot_state = ServerBootState::new();
+        let sidecar_for_command = sidecar.clone();
+        let data_dir_for_command = data_dir.clone();
+        let result = start_with_fallback_with(
+            move |port| {
+                let mut command = Command::new(&sidecar_for_command);
+                command.args(server_args(port, &data_dir_for_command));
+                Ok(command)
+            },
+            PORT_RANGE_START,
+            &boot_state,
+        );
+
+        let (mut child, port) = match result {
+            Ok(value) => value,
+            Err(error) => panic!("cold boot failed: {error}\noutput: {}", boot_state.get_output()),
+        };
+
+        assert!(
+            port > PORT_RANGE_END,
+            "the server must land outside the blocked range, got {port}"
+        );
+        assert!(probe_health(port), "the sidecar must answer the health check on {port}");
+
+        let _ = child.kill();
+        let _ = child.wait();
+        drop(blockers);
     }
 }

@@ -259,7 +259,26 @@ function makeUpdatesShim() {
   };
 }
 
+/**
+ * The desktop shell injects `window.__tikliveTauri` in every window it builds. The
+ * loading screen is created by Tauri itself and only exposes the global API, so the
+ * bridge is rebuilt on top of `window.__TAURI__.core` when it is missing.
+ */
+function ensureTauriBridge() {
+  if (window.__tikliveTauri) return;
+  const core = window.__TAURI__ && window.__TAURI__.core;
+  if (!core || typeof core.invoke !== "function") return;
+  const platformName = window.__TAURI__?.platform?.name;
+  const platform =
+    platformName === "windows" ? "win32" : platformName === "macos" ? "darwin" : "linux";
+  window.__tikliveTauri = {
+    invoke: (command, args) => core.invoke(command, args),
+    platform,
+  };
+}
+
 function installDesktopBridge() {
+  ensureTauriBridge();
   if (window.tikliveDesktop || !window.__tikliveTauri) return;
   const tauri = window.__tikliveTauri;
   window.tikliveDesktop = {

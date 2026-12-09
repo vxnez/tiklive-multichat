@@ -1,0 +1,76 @@
+# Permissions of the TikLive Multichat desktop app.
+#
+# The app commands are called from three webviews: the loading screen (local origin),
+# the dashboard and the hidden audio player (both served over http://127.0.0.1:<port>).
+# A remote origin always needs an explicit ACL entry in Tauri v2, so the native commands
+# (WASAPI audio, the floating HUD and the auto-updater) are granted here.
+
+[[permission]]
+identifier = "allow-tiklive-app"
+description = "Grants the native commands of the app: WASAPI audio, floating HUD and auto-updater."
+commands.allow = [
+  # Auto-updater
+  "install_update_package",
+  # Native WASAPI audio
+  "audio_play",
+  "audio_skip",
+  "audio_clear",
+  "audio_pause",
+  "audio_resume",
+  "audio_set_volume",
+  "audio_status",
+  "audio_list_devices",
+  "audio_set_device",
+  "audio_test_tone",
+  "audio_selected_device",
+  # Floating HUD overlay
+  "hud_show",
+  "hud_hide",
+  "hud_toggle",
+  "hud_set_position",
+  "hud_get_position",
+  "hud_set_click_through",
+  "hud_get_click_through",
+  "hud_set_opacity",
+  "hud_get_opacity",
+  "hud_set_auto_show_on_minimize",
+  "hud_get_auto_show_on_minimize",
+  "hud_get_settings",
+  # Sidecar boot diagnostics
+  "get_server_boot_status",
+  "get_server_port",
+  "retry_server_start",
+]
+
+[[permission]]
+identifier = "default"
+description = "Same as allow-tiklive-app: the app has a single permission set."
+commands.allow = [
+  "install_update_package",
+  "audio_play",
+  "audio_skip",
+  "audio_clear",
+  "audio_pause",
+  "audio_resume",
+  "audio_set_volume",
+  "audio_status",
+  "audio_list_devices",
+  "audio_set_device",
+  "audio_test_tone",
+  "audio_selected_device",
+  "hud_show",
+  "hud_hide",
+  "hud_toggle",
+  "hud_set_position",
+  "hud_get_position",
+  "hud_set_click_through",
+  "hud_get_click_through",
+  "hud_set_opacity",
+  "hud_get_opacity",
+  "hud_set_auto_show_on_minimize",
+  "hud_get_auto_show_on_minimize",
+  "hud_get_settings",
+  "get_server_boot_status",
+  "get_server_port",
+  "retry_server_start",
+]

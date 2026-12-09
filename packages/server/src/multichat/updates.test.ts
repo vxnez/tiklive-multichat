@@ -346,4 +346,52 @@ describe("UpdateService.install", () => {
     if (final.status !== "error") throw new Error("unreachable");
     expect(final.phase).toBe("check");
   });
+
+  it("retries the download and succeeds on the second attempt", async () => {
+    await inTemp(async (tmpDir) => {
+      let attempts = 0;
+      const service = new UpdateService({
+        currentVersion: "0.6.0",
+        listReleases: newerReleases,
+        tmpDir,
+        retryBackoffMs: 1,
+        fetchFn: async () => {
+          attempts += 1;
+          if (attempts === 1) return new Response("nope", { status: 503 });
+          return new Response(streamBody([new Uint8Array(4), new Uint8Array(5)]), {
+            status: 200,
+            headers: { "content-length": "9" },
+          });
+        },
+      });
+      const final = await service.install("stable");
+      expect(attempts).toBe(2);
+      expect(final.status).toBe("downloaded");
+      if (final.status !== "downloaded") throw new Error("unreachable");
+      expect(final.filePath).toBe(path.join(tmpDir, "tiklive-0.7.0-setup.exe"));
+    });
+  });
+
+  it("gives up after the retries and reports the last download error", async () => {
+    await inTemp(async (tmpDir) => {
+      let attempts = 0;
+      const service = new UpdateService({
+        currentVersion: "0.6.0",
+        listReleases: newerReleases,
+        tmpDir,
+        maxRetries: 1,
+        retryBackoffMs: 1,
+        fetchFn: async () => {
+          attempts += 1;
+          return new Response("nope", { status: 503 });
+        },
+      });
+      const final = await service.install("stable");
+      expect(attempts).toBe(2);
+      expect(final.status).toBe("error");
+      if (final.status !== "error") throw new Error("unreachable");
+      expect(final.phase).toBe("download");
+      expect(final.message).toContain("503");
+    });
+  });
 });
