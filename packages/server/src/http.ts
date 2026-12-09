@@ -36,12 +36,14 @@ import {
   SaveTtsSettingsRequest,
   SaveTwitchSettingsRequest,
   SaveUnifiedRulesRequest,
+  SaveUpdateChannelRequest,
   SaveWheelRequest,
   SaveYouTubeSettingsRequest,
   sanitizeTtsMessage,
   SendTwitchMessageRequest,
   SimulateEventRequest,
   TtsControlRequest,
+  type UpdateChannel,
   Username,
   type ErrorCode,
   type LiveEventType as LiveEventTypeT,
@@ -63,6 +65,7 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import { MultichatService } from "./multichat/MultichatService.ts";
+import { createUpdateService } from "./multichat/updates.ts";
 import { createBackupZip, importBackupZip } from "./multichat/backup.ts";
 import {
   assembleSource,
@@ -292,6 +295,7 @@ const decodeHeader = (raw: string | undefined, fallback: string) => {
 
 export const routes = (options: HttpOptions = {}) => {
   const encodePublication = makePublicationEncoder();
+  const updater = createUpdateService(options.serverVersion ?? pkg.version);
   const maxSubscriptions = options.maxSubscriptionsPerSocket ?? 20;
   const allowedHosts = options.allowedHosts ?? LOOPBACK_HOSTS;
   const allowedOrigins = new Set(options.allowedOrigins ?? []);
@@ -1421,6 +1425,68 @@ export const routes = (options: HttpOptions = {}) => {
     ),
   );
 
+  // ---- Updates (Configuración → Actualizaciones) ----
+  // GitHub release checks and installer downloads run in the Bun/Node server; running the
+  // installer is the Tauri shell's job (command `install_update_package`). See docs/PROTOCOL.md.
+
+  const updateChannelFrom = (url: URL, fallback: UpdateChannel): UpdateChannel | undefined => {
+    const raw = url.searchParams.get("channel");
+    if (raw === null || raw === "") return fallback;
+    return raw === "stable" || raw === "canary" ? raw : undefined;
+  };
+
+  const updatesCheckRoute = HttpRouter.add(
+    "GET",
+    "/api/updates/check",
+    guarded((_request, url) =>
+      Effect.gen(function* () {
+        const service = yield* MultichatService;
+        const settings = yield* service.getSettings;
+        const channel = updateChannelFrom(url, settings.updateChannel);
+        if (!channel) return jsonError(400, "channel must be stable or canary");
+        return json(yield* Effect.promise(() => updater.check(channel)));
+      }),
+    ),
+  );
+
+  const updatesChannelRoute = HttpRouter.add(
+    "PUT",
+    "/api/updates/channel",
+    guarded((request) =>
+      Effect.gen(function* () {
+        const parsed = yield* readJson(request, 4 * 1024);
+        if (!parsed.ok) return parsed.response;
+        const body = Schema.decodeUnknownExit(SaveUpdateChannelRequest)(parsed.value);
+        if (body._tag === "Failure") return jsonError(400, 'Body must be { channel: "stable" | "canary" }');
+        const service = yield* MultichatService;
+        const settings = yield* service.saveUpdateChannel(body.value.channel);
+        return json({ ok: true, updateChannel: settings.updateChannel });
+      }),
+    ),
+  );
+
+  const updatesInstallRoute = HttpRouter.add(
+    "POST",
+    "/api/updates/install",
+    guarded((_request, url) =>
+      Effect.gen(function* () {
+        const service = yield* MultichatService;
+        const settings = yield* service.getSettings;
+        const channel = updateChannelFrom(url, settings.updateChannel);
+        if (!channel) return jsonError(400, "channel must be stable or canary");
+        if (updater.installing) return jsonError(409, "There is already an update download in progress.");
+        updater.startInstall(channel);
+        return json({ ok: true, started: true, channel });
+      }),
+    ),
+  );
+
+  const updatesStatusRoute = HttpRouter.add(
+    "GET",
+    "/api/updates/status",
+    guarded(() => Effect.sync(() => json(updater.state))),
+  );
+
   // ---- Overlay real-time control ----
   // The dashboard's "skip / clear" buttons notify every open alerts.html (preview iframe and
   // OBS browser sources) through the multichat hub, independently of event subscriptions.
@@ -2006,6 +2072,10 @@ export const routes = (options: HttpOptions = {}) => {
     multichatCountersRoute,
     multichatHistoryRoute,
     multichatSimulateRoute,
+    updatesCheckRoute,
+    updatesChannelRoute,
+    updatesInstallRoute,
+    updatesStatusRoute,
     overlayAlertControlRoute,
     overlaySourceRoute,
     soundSearchRoute,

@@ -39,6 +39,7 @@ import {
   type SpeakStep,
   type TtsControlAction,
   type TtsQueueState,
+  type UpdateChannel,
   type WheelSegment,
   type WheelSpin,
 } from "@tiklive/contracts";
@@ -101,6 +102,8 @@ export interface MultichatServiceShape {
   readonly saveObsSettings: (request: SaveObsSettingsRequest) => Effect.Effect<MultichatSettings, Error>;
   readonly saveTtsSettings: (request: SaveTtsSettingsRequest) => Effect.Effect<MultichatSettings, Error>;
   readonly saveAlertSettings: (request: SaveAlertSettingsRequest) => Effect.Effect<MultichatSettings, Error>;
+  /** Persists the updater release channel (Configuración → Actualizaciones). */
+  readonly saveUpdateChannel: (channel: UpdateChannel) => Effect.Effect<MultichatSettings, Error>;
   /** Applies a real-time queue control and returns the new state. */
   readonly ttsControl: (action: TtsControlAction) => Effect.Effect<TtsQueueState>;
   readonly ttsState: TtsQueueState;
@@ -1284,6 +1287,11 @@ export const make = (options: MultichatOptions = {}) =>
       saveAlertSettings: (request) =>
         Effect.gen(function* () {
           settings = yield* updateSettings({ ...settings, ...request });
+          return settings;
+        }),
+      saveUpdateChannel: (channel) =>
+        Effect.gen(function* () {
+          settings = yield* updateSettings({ ...settings, updateChannel: channel });
           return settings;
         }),
       ttsControl: (action) =>

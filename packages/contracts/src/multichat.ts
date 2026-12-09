@@ -654,12 +654,18 @@ export type TtsSettings = typeof TtsSettings.Type;
 export const AlertLanguage = Schema.Literals(["es-MX", "en"]);
 export type AlertLanguage = typeof AlertLanguage.Type;
 
+/** Release channel the in-app updater follows: stable tags (`v*`) or canary pre-releases. */
+export const UpdateChannel = Schema.Literals(["stable", "canary"]);
+export type UpdateChannel = typeof UpdateChannel.Type;
+
 export const MultichatSettings = Schema.Struct({
   version: Schema.Int,
   /** Language for visible alert texts and gift names. */
   alertLanguage: AlertLanguage,
   /** When true, speak steps skip comments that are not mostly Spanish. */
   ttsOnlySpanish: Schema.Boolean,
+  /** Release channel used by the in-app updater (Configuración → Actualizaciones). */
+  updateChannel: UpdateChannel,
   tiktok: TikTokSettings,
   twitch: TwitchSettings,
   kick: KickSettings,
@@ -674,6 +680,7 @@ export const DEFAULT_MULTICHAT_SETTINGS: MultichatSettings = {
   version: 1,
   alertLanguage: "es-MX",
   ttsOnlySpanish: true,
+  updateChannel: "stable",
   tiktok: { enabled: true, username: "", autoConnect: false },
   twitch: { enabled: true, clientId: "", channel: "", autoConnect: false },
   kick: { enabled: true, channel: "", autoConnect: false },
@@ -702,6 +709,11 @@ export const SaveAlertSettingsRequest = Schema.Struct({
   ttsOnlySpanish: Schema.Boolean,
 });
 export type SaveAlertSettingsRequest = typeof SaveAlertSettingsRequest.Type;
+
+export const SaveUpdateChannelRequest = Schema.Struct({
+  channel: UpdateChannel,
+});
+export type SaveUpdateChannelRequest = typeof SaveUpdateChannelRequest.Type;
 
 export const SaveTwitchSettingsRequest = Schema.Struct({
   clientId: Schema.String.check(Schema.isMaxLength(64)),

@@ -50,6 +50,27 @@ instalación anterior, copia a mano `points/` (puntos y rankings de TikTok),
 originales) desde la carpeta vieja a la nueva con la app cerrada. Las
 credenciales de Twitch no se migran y hay que volver a autorizar la cuenta.
 
+### Actualizar la app desde la app
+
+**Configuración → Actualizaciones** gestiona el ciclo completo sin abrir el navegador:
+
+1. Elige el canal: **Estable** (releases `v*` oficiales) o **Canary** (pre-releases
+   `canary-YYYYMMDD-HHmm` que salen de `bun run release:canary`). La elección se
+   guarda con el resto de ajustes.
+2. Pulsa **Buscar actualizaciones**. El panel muestra si estás al día o, si hay
+   novedad, la etiqueta, la fecha y las notas del release de GitHub.
+3. Con una actualización disponible, pulsa **Descargar e instalar actualización**:
+   el servidor sidecar descarga el instalador de Windows (NSIS `*-setup.exe`, o MSI
+   si no hay exe) a la carpeta temporal del sistema, con barra de progreso en
+   porcentaje y MB.
+4. Al terminar aparece **Instalar y reiniciar**: la app lanza el instalador en modo
+   silencioso, se cierra, y el instalador reemplaza los archivos y vuelve a arrancar.
+
+Si abres el panel en un navegador (sin la app de escritorio), la descarga funciona
+igual y el panel indica la ruta del instalador para ejecutarlo a mano. El servidor
+nunca ejecuta nada por sí solo: solo la app de escritorio lanza el instalador, y
+solo acepta archivos `tiklive*` descargados en la carpeta temporal.
+
 ## 3. TikTok LIVE
 
 En **Configuración → Cuentas**, escribe el usuario o la URL del LIVE y pulsa

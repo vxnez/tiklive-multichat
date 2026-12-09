@@ -40,7 +40,7 @@
     catalog: null,
     authTimer: null,
     authUri: "",
-    updatesUnsubscribe: null,
+    updatesPollTimer: null,
     view: "inicio",
     obsPreviewOverlay: "chat",
     overlayCustomized: {},
@@ -187,6 +187,7 @@ function platformTagEl(platform, label) {
         panel.classList.toggle("is-active", panel.dataset.configPanel === button.dataset.configTab);
       });
       if (button.dataset.configTab === "actualizaciones") renderUpdates();
+      else stopUpdatesPoll();
     });
   });
 
@@ -4901,66 +4902,243 @@ function platformTagEl(platform, label) {
     }
   });
 
+  const updateMb = (bytes) => `${(Math.max(0, Number(bytes) || 0) / 1048576).toFixed(1)} MB`;
+  const updateDate = (iso) => {
+    if (!iso) return "";
+    const date = new Date(iso);
+    return Number.isNaN(date.getTime())
+      ? ""
+      : date.toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric" });
+  };
+
+  function stopUpdatesPoll() {
+    if (state.updatesPollTimer) {
+      clearInterval(state.updatesPollTimer);
+      state.updatesPollTimer = null;
+    }
+  }
+
   async function renderUpdates() {
     const panel = $("updates-panel");
-    const bridge = window.tikliveDesktop;
-    if (typeof state.updatesUnsubscribe === "function") {
-      state.updatesUnsubscribe();
-      state.updatesUnsubscribe = null;
-    }
-    if (!bridge || !bridge.updates) {
-      panel.replaceChildren(el("p", "card-note", "Las actualizaciones solo están disponibles en la aplicación de escritorio."));
-      return;
-    }
+    stopUpdatesPoll();
     panel.replaceChildren();
-    const info = el("p", "card-note", "Buscando estado…");
-    const actions = el("div", "card-actions wrap");
-    const check = el("button", "btn btn-small", "Buscar actualizaciones");
-    check.type = "button";
-    const download = el("button", "btn btn-small btn-primary", "Descargar");
-    download.type = "button";
-    download.disabled = true;
-    const install = el("button", "btn btn-small btn-primary", "Instalar y reiniciar");
-    install.type = "button";
-    install.disabled = true;
+
+    let lastDownload = null;
+
+    // ---- fila de control: canal + buscar ----
+    const controls = el("div", "update-controls");
+    const channelLabel = el("label", "field-label", "Canal de actualizaciones");
     const channel = document.createElement("select");
-    channel.style.width = "140px";
-    for (const value of ["latest", "nightly"]) {
+    channel.className = "input update-channel";
+    for (const [value, label] of [
+      ["stable", "Estable"],
+      ["canary", "Canary (pre-releases)"],
+    ]) {
       const option = document.createElement("option");
       option.value = value;
-      option.textContent = value === "latest" ? "Estable" : "Nightly";
+      option.textContent = label;
       channel.appendChild(option);
     }
-    check.addEventListener("click", () => bridge.updates.check().catch((error) => toast(String(error), "error")));
-    download.addEventListener("click", () => bridge.updates.download().catch((error) => toast(String(error), "error")));
-    install.addEventListener("click", () => bridge.updates.install().catch((error) => toast(String(error), "error")));
-    channel.addEventListener("change", () => bridge.updates.setChannel(channel.value).catch((error) => toast(String(error), "error")));
-    actions.append(check, download, install, channel);
-    panel.append(info, actions);
-    const render = (value) => {
-      if (!value) return;
-      const parts = [value.status || "desconocido"];
-      if (value.currentVersion) parts.push(`versión ${value.currentVersion}`);
-      if (value.availableVersion) parts.push(`disponible ${value.availableVersion}`);
-      if (typeof value.progress === "number" && value.status === "downloading") {
-        parts.push(`${Math.round(value.progress)}%`);
+    channel.value = state.settings && state.settings.updateChannel === "canary" ? "canary" : "stable";
+    const checkButton = el("button", "btn btn-small", "Buscar actualizaciones");
+    checkButton.type = "button";
+    controls.append(channelLabel, channel, checkButton);
+
+    // ---- zona de progreso + resultado ----
+    const progress = el("div", "update-progress");
+    progress.hidden = true;
+    const progressFill = el("span", "update-progress-fill");
+    const progressText = el("span", "update-progress-text", "");
+    progress.append(progressFill, progressText);
+    const result = el("div", "update-result");
+    panel.append(controls, progress, result);
+
+    channel.addEventListener("change", async () => {
+      try {
+        const data = await api("/api/updates/channel", { method: "PUT", body: { channel: channel.value } });
+        if (state.settings) state.settings.updateChannel = data.updateChannel ?? channel.value;
+        result.replaceChildren(
+          el(
+            "p",
+            "card-note",
+            `Canal "${data.updateChannel ?? channel.value}" guardado. Pulsa Buscar actualizaciones.`,
+          ),
+        );
+        toast(`Canal de actualizaciones: ${data.updateChannel ?? channel.value}.`, "ok");
+      } catch (error) {
+        toast(`No se pudo guardar el canal: ${errorMessage(error)}`, "error");
       }
-      if (value.message) parts.push(value.message);
-      info.textContent = parts.join(" · ");
-      if (typeof value.channel === "string") channel.value = value.channel;
-      const disabled = value.status === "disabled";
-      check.disabled = disabled || value.status === "checking" || value.status === "downloading";
-      download.disabled = disabled || value.status !== "available";
-      install.disabled = disabled || value.status !== "downloaded";
-      channel.disabled = disabled || value.status === "downloading";
-    };
-    try {
-      render(await bridge.updates.getState());
-      const unsub = bridge.updates.onState(render);
-      if (typeof unsub === "function") state.updatesUnsubscribe = unsub;
-    } catch (error) {
-      info.textContent = String(error);
+    });
+
+    function showCard(node) {
+      result.replaceChildren(node);
     }
+
+    function setProgress(active, percent = 0, text = "") {
+      progress.hidden = !active;
+      progressFill.style.width = `${Math.max(0, Math.min(100, Math.round(percent)))}%`;
+      progressText.textContent = text;
+    }
+
+    function offerInstall(buttonHost) {
+      const bridge = window.tikliveDesktop;
+      if (bridge && typeof bridge.installUpdatePackage === "function" && lastDownload) {
+        const install = el("button", "btn btn-small btn-primary", "Instalar y reiniciar");
+        install.type = "button";
+        install.addEventListener("click", async () => {
+          install.disabled = true;
+          try {
+            await bridge.installUpdatePackage(lastDownload.filePath);
+            toast("Instalador iniciado. La aplicación se cerrará para completar la actualización.", "ok");
+          } catch (error) {
+            install.disabled = false;
+            toast(`No se pudo iniciar el instalador: ${errorMessage(error)}`, "error");
+          }
+        });
+        buttonHost.append(install, el("span", "card-note", "Se cerrará la aplicación al instalar."));
+      } else if (lastDownload) {
+        buttonHost.append(
+          el(
+            "span",
+            "card-note",
+            `Instalador descargado en ${lastDownload.filePath}. Ejecútalo para actualizar (fuera de la app de escritorio la instalación es manual).`,
+          ),
+        );
+      }
+    }
+
+    function pollInstallStatus(startButton) {
+      setProgress(true, 0, "Preparando descarga…");
+      startButton.disabled = true;
+      stopUpdatesPoll();
+      const tick = async () => {
+        let s;
+        try {
+          s = await api("/api/updates/status");
+        } catch {
+          return;
+        }
+        if (s.status === "downloading") {
+          setProgress(
+            true,
+            s.percent ?? 0,
+            `Descargando ${s.assetName}… ${Math.round(s.percent ?? 0)}% · ${updateMb(s.receivedBytes)} de ${updateMb(s.totalBytes)}`,
+          );
+          return;
+        }
+        stopUpdatesPoll();
+        if (s.status === "downloaded") {
+          lastDownload = s;
+          setProgress(true, 100, `Instalador listo: ${s.assetName} (${updateMb(s.size)})`);
+          const card = el("div", "update-card update-available");
+          const host = el("div", "card-actions wrap");
+          card.append(el("strong", "", `Descarga completa (${s.tag})`), host);
+          showCard(card);
+          offerInstall(host);
+          return;
+        }
+        setProgress(false);
+        showCard(el("div", "update-card update-error", `Error al descargar: ${s.message ?? "desconocido"}`));
+        startButton.disabled = false;
+      };
+      state.updatesPollTimer = setInterval(tick, 1000);
+      tick();
+    }
+
+    function renderCheck(r) {
+      lastDownload = null;
+      setProgress(false);
+      if (r.error && !r.latestTag) {
+        const card = el("div", "update-card update-error");
+        card.append(el("strong", "", "No se pudo comprobar el canal"), el("p", "", r.error));
+        showCard(card);
+        return;
+      }
+      if (!r.available) {
+        const card = el("div", "update-card update-latest");
+        card.append(
+          el("strong", "", `Ya estás al día (v${r.currentVersion})`),
+          el(
+            "p",
+            "card-note",
+            r.latestTag
+              ? `La última versión del canal ${r.channel} es ${r.latestTag}.`
+              : `El canal ${r.channel} aún no tiene versiones publicadas.`,
+          ),
+        );
+        showCard(card);
+        return;
+      }
+      const card = el("div", "update-card update-available");
+      const title = el("div", "update-card-title");
+      title.append(el("strong", "", `Nueva versión: ${r.latestTag}`));
+      const published = updateDate(r.publishedAt);
+      title.append(
+        el(
+          "span",
+          "card-note",
+          [
+            r.latestTitle && r.latestTitle !== r.latestTag ? r.latestTitle : "",
+            published ? `publicada el ${published}` : "",
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        ),
+      );
+      card.append(title);
+      if (r.notes) {
+        const notes = el("div", "update-notes");
+        for (const line of String(r.notes).split(/\r?\n/).slice(0, 120)) notes.append(el("p", "", line));
+        card.append(notes);
+      }
+      if (r.assetName) {
+        card.append(
+          el(
+            "p",
+            "card-note",
+            `Instalador: ${r.assetName}${r.assetSize ? ` (${updateMb(r.assetSize)})` : ""} · desde tu versión ${r.currentVersion}`,
+          ),
+        );
+      }
+      const actions = el("div", "card-actions wrap");
+      const start = el("button", "btn btn-small btn-primary", "Descargar e instalar actualización");
+      start.type = "button";
+      start.addEventListener("click", async () => {
+        start.disabled = true;
+        try {
+          await api("/api/updates/install", { method: "POST" });
+          pollInstallStatus(start);
+        } catch (error) {
+          if (error.status === 409) {
+            pollInstallStatus(start);
+            return;
+          }
+          start.disabled = false;
+          toast(`No se pudo iniciar la descarga: ${errorMessage(error)}`, "error");
+        }
+      });
+      actions.append(start);
+      card.append(actions);
+      showCard(card);
+    }
+
+    checkButton.addEventListener("click", async () => {
+      checkButton.disabled = true;
+      showCard(el("p", "card-note", "Consultando GitHub…"));
+      try {
+        renderCheck(await api(`/api/updates/check?channel=${encodeURIComponent(channel.value)}`));
+      } catch (error) {
+        showCard(
+          el("div", "update-card update-error", `No se pudo contactar el servidor: ${errorMessage(error)}`),
+        );
+      } finally {
+        checkButton.disabled = false;
+      }
+    });
+
+    showCard(
+      el("p", "card-note", "Elige el canal y pulsa «Buscar actualizaciones» para comparar con GitHub."),
+    );
   }
 
   // ---------- Panel Interactividad: encuestas, ruleta y tienda de canjes ----------

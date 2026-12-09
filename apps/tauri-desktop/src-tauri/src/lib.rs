@@ -5,6 +5,7 @@
 mod localhttp;
 mod server;
 mod shortcuts;
+mod updates;
 
 use std::sync::Mutex;
 
@@ -69,6 +70,7 @@ pub fn run() {
                 .build(),
         )
         .manage(state)
+        .invoke_handler(tauri::generate_handler![updates::install_update_package])
         .setup(move |app| {
             let handle = app.handle().clone();
             build_tray(&handle);
@@ -154,6 +156,7 @@ fn open_dashboard(app: &tauri::AppHandle, url: &str) -> tauri::Result<()> {
         .inner_size(1280.0, 860.0)
         .min_inner_size(720.0, 480.0)
         .visible(true)
+        .initialization_script(&updates::bridge_script())
         .build()
         .map(|_| ())
 }
