@@ -9,9 +9,10 @@ mod server;
 mod shortcuts;
 mod updates;
 
+use crate::server::ServerBootState;
 use std::sync::Mutex;
 
-use tauri::{
+use tauri::{ 
     Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent,
 };
 use tauri_plugin_global_shortcut::{Shortcut, ShortcutState};
@@ -22,12 +23,16 @@ pub const DEFAULT_PORT: u16 = 8090;
 
 pub struct DesktopState {
     pub port: u16,
+    /// The port the server actually bound to (after fallback). 0 = not yet known.
+    pub actual_port: Mutex<Option<u16>>,
     /// The running server sidecar, if it started. Killed on every exit path.
     pub child: Mutex<Option<std::process::Child>>,
     /// Parsed accelerator → soundboard pad id, rebuilt on every refresh.
     pub pads: Mutex<Vec<(Shortcut, String)>>,
     /// HUD overlay settings (persisted per user).
     pub hud: Mutex<HudSettings>,
+    /// Server boot diagnostics state.
+    pub boot_state: server::ServerBootState,
 }
 
 /// Persisted HUD overlay settings.
@@ -77,9 +82,11 @@ pub fn run() {
 
     let state = DesktopState {
         port,
+        actual_port: Mutex::new(None),
         child: Mutex::new(None),
         pads: Mutex::new(Vec::new()),
         hud: Mutex::new(HudSettings::default()),
+        boot_state: ServerBootState::default(),
     };
 
     tauri::Builder::default()
@@ -106,9 +113,8 @@ pub fn run() {
                                 .map(|(_, id)| id.clone())
                         });
                     let Some(pad_id) = pad_id else { return };
-                    let port = app.state::<DesktopState>().port;
-                    // The POST is instant (the server broadcasts over WebSocket), but keep
-                    // the event loop free even if the local server is momentarily busy.
+                    // Use the actual port the server bound to (after fallback)
+                    let port = app.state::<DesktopState>().actual_port.lock().ok().and_then(|p| *p).unwrap_or(app.state::<DesktopState>().port);
                     std::thread::spawn(move || {
                         let _ = localhttp::play_pad(port, &pad_id);
                     });
@@ -142,6 +148,9 @@ pub fn run() {
             hud::hud_set_auto_show_on_minimize,
             hud::hud_get_auto_show_on_minimize,
             hud::hud_get_settings,
+            get_server_boot_status,
+            get_server_port,
+            retry_server_start,
         ])
         .setup(move |app| {
             let handle = app.handle().clone();
@@ -157,7 +166,7 @@ pub fn run() {
             let hud_state = app.state::<DesktopState>().hud.lock().unwrap().clone();
             apply_hud_settings(&handle, &hud_state, port);
 
-            // Boot off the main thread: spawn the sidecar, wait for /api/health,
+            // Boot off the main thread: spawn the sidecar with port fallback, wait for /api/health,
             // then open the dashboard window and sync the soundboard shortcuts.
             std::thread::spawn(move || boot(handle, port));
             Ok(())
@@ -219,33 +228,51 @@ fn boot(app: tauri::AppHandle, port: u16) {
         .unwrap_or_else(|_| std::env::temp_dir().join("tiklive-desktop"));
     let _ = std::fs::create_dir_all(&data_dir);
 
-    let started = server::start(&app, port, &data_dir).and_then(|child| {
+    let state = app.state::<DesktopState>();
+    let boot_state = &state.boot_state;
+
+    // Start the sidecar with port fallback
+    let started = server::start_with_fallback(&app, port, &data_dir, boot_state).and_then(|(child, actual_port)| {
+        // Store the actual port for later use (shortcuts, etc.)
+        if let Ok(mut p) = state.actual_port.lock() {
+            *p = Some(actual_port);
+        }
         app.state::<DesktopState>()
             .child
             .lock()
             .map(|mut slot| *slot = Some(child))
             .map_err(|e| e.to_string())
     });
+    
     if let Err(error) = started {
+        boot_state.set_error(error.clone());
         eprintln!("tiklive: could not start the local server: {error}");
+        return;
     }
 
-    let healthy = server::wait_for_health(port, std::time::Duration::from_secs(30));
+    // Wait for health check on the actual port
+    let actual_port = state.actual_port.lock().ok().and_then(|p| *p).unwrap_or(port);
+    let healthy = server::wait_for_health(actual_port, std::time::Duration::from_secs(30));
     if !healthy {
-        eprintln!("tiklive: the local server did not become healthy on port {port}");
+        let error = format!("the local server did not become healthy on port {actual_port}");
+        boot_state.set_error(error.clone());
+        eprintln!("tiklive: {error}");
+        return;
     }
+    
+    boot_state.set_healthy(true);
 
     // The dashboard itself only shows what the server queues. The hidden player is the
     // webview that actually turns rule speech and sounds into audio, so it must exist
     // for chat TTS to be heard in the installed app.
     let player_url = format!(
-        "http://127.0.0.1:{port}/overlays/actions.html?app=1&visuals=0&obs=0&sounds=1&speech=1"
+        "http://127.0.0.1:{actual_port}/overlays/actions.html?app=1&visuals=0&obs=0&sounds=1&speech=1"
     );
     if let Err(error) = open_player(&app, &player_url) {
         eprintln!("tiklive: could not open the audio player window: {error}");
     }
 
-    let url = format!("http://127.0.0.1:{port}/multichat.html");
+    let url = format!("http://127.0.0.1:{actual_port}/multichat.html");
     if let Err(error) = open_dashboard(&app, &url) {
         eprintln!("tiklive: could not open the dashboard window: {error}");
     }
@@ -330,7 +357,7 @@ fn show_main_window(app: &tauri::AppHandle) {
         return;
     }
     // The window was closed to the tray; rebuild it against the running sidecar.
-    let port = app.state::<DesktopState>().port;
+    let port = app.state::<DesktopState>().actual_port.lock().ok().and_then(|p| *p).unwrap_or(app.state::<DesktopState>().port);
     let url = format!("http://127.0.0.1:{port}/multichat.html");
     let _ = open_dashboard(app, &url);
 }
@@ -361,4 +388,74 @@ fn apply_hud_settings(app: &tauri::AppHandle, settings: &HudSettings, port: u16)
 /// Saves HUD settings to the app config directory.
 fn save_hud_settings(app: &tauri::AppHandle, settings: &HudSettings) {
     let _ = hud::save_settings(app, settings);
+}
+
+/// Server boot status response for the frontend loading screen.
+#[derive(Clone, Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerBootStatus {
+    /// The port the server actually bound to (after fallback), or 0 if not yet known.
+    pub port: u16,
+    /// Whether the health check has passed.
+    pub healthy: bool,
+    /// Whether the sidecar process has exited.
+    pub exited: bool,
+    /// Exit code of the sidecar process, if exited.
+    pub exit_code: Option<i32>,
+    /// Last error message from the sidecar process, if any.
+    pub error: Option<String>,
+    /// Captured stdout/stderr from the sidecar (last 5000 chars).
+    pub output: String,
+}
+
+/// Gets the current server boot status for the loading screen.
+#[tauri::command]
+fn get_server_boot_status(app: tauri::AppHandle) -> ServerBootStatus {
+    let state = app.state::<DesktopState>();
+    let boot_state = &state.boot_state;
+    ServerBootStatus {
+        port: boot_state.get_port().unwrap_or(0),
+        healthy: boot_state.is_healthy(),
+        exited: boot_state.has_exited(),
+        exit_code: boot_state.get_exit_code(),
+        error: boot_state.get_error(),
+        output: boot_state.get_output(),
+    }
+}
+
+/// Gets the actual port the server bound to (after fallback).
+#[tauri::command]
+fn get_server_port(app: tauri::AppHandle) -> u16 {
+    let state = app.state::<DesktopState>();
+    state.actual_port.lock().ok().and_then(|p| *p).unwrap_or(state.port)
+}
+
+/// Retries starting the server (kills existing sidecar if any, starts fresh).
+#[tauri::command]
+fn retry_server_start(app: tauri::AppHandle) -> Result<(), String> {
+    let state = app.state::<DesktopState>();
+    let port = state.port;
+    let boot_state = &state.boot_state;
+    
+    // Kill existing sidecar if running
+    if let Ok(mut child_slot) = state.child.lock() {
+        if let Some(mut child) = child_slot.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+    
+    // Reset boot state
+    boot_state.clear_error();
+    boot_state.clear_port();
+    boot_state.set_healthy_direct(false);
+    boot_state.set_exited_direct(false);
+    boot_state.set_exit_code_direct(None);
+    boot_state.clear_output();
+    
+    // Spawn new boot thread
+    let handle = app.app_handle().clone();
+    std::thread::spawn(move || boot(handle, port));
+    
+    Ok(())
 }

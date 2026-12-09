@@ -3,8 +3,148 @@
   <head>
     <meta charset="utf-8" />
     <title>TikLive Multichat</title>
+    <style>
+      * { box-sizing: border-box; }
+      body { font-family: system-ui, -apple-system, sans-serif; margin: 0; padding: 2rem; background: #101014; color: #e8e8ee; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+      .container { max-width: 600px; width: 100%; text-align: center; }
+      .spinner { width: 48px; height: 48px; border: 4px solid #2a2a30; border-top-color: #00d4aa; border-radius: 50%; animation: spin 1s linear infinite; margin: 0 auto 1.5rem; }
+      @keyframes spin { to { transform: rotate(360deg); } }
+      h1 { font-size: 1.5rem; font-weight: 600; margin: 0 0 0.5rem; }
+      .status { color: #8b8b9a; font-size: 0.95rem; margin-bottom: 1.5rem; min-height: 1.5em; }
+      .details { background: #1a1a20; border: 1px solid #2a2a30; border-radius: 8px; padding: 1rem; margin: 1rem 0; text-align: left; font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.8rem; color: #a0a0b0; max-height: 200px; overflow: auto; white-space: pre-wrap; display: none; }
+      .details.visible { display: block; }
+      .error { color: #ff6b6b; }
+      .success { color: #00d4aa; }
+      .warning { color: #ffd93d; }
+      button { background: #00d4aa; color: #101014; border: none; padding: 0.75rem 1.5rem; border-radius: 6px; font-size: 1rem; font-weight: 600; cursor: pointer; transition: background 0.2s, transform 0.1s; margin-top: 1rem; display: none; }
+      button:hover { background: #00e8bb; }
+      button:active { transform: scale(0.98); }
+      button.visible { display: inline-block; }
+      button:disabled { background: #3a3a44; color: #6a6a7a; cursor: not-allowed; }
+      .port-badge { display: inline-block; background: #2a2a30; color: #00d4aa; padding: 0.2rem 0.6rem; border-radius: 4px; font-family: ui-monospace, monospace; font-size: 0.85rem; margin-left: 0.5rem; }
+    </style>
   </head>
-  <body style="font-family: system-ui; padding: 2rem; background: #101014; color: #e8e8ee">
-    Esperando al servidor local…
+  <body>
+    <div class="container">
+      <div class="spinner" id="spinner"></div>
+      <h1>TikLive Multichat</h1>
+      <div class="status" id="status">Iniciando servidor local…</div>
+      <div class="details" id="details"></div>
+      <button id="retryBtn" onclick="retry()">Reintentar</button>
+    </div>
+    <script>
+      let pollInterval = null;
+      let hasShownDetails = false;
+
+      async function pollStatus() {
+        try {
+          const result = await window.__TAURI__.invoke('get_server_boot_status');
+          updateUI(result);
+        } catch (e) {
+          console.error('Error polling boot status:', e);
+        }
+      }
+
+      function updateUI(status) {
+        const statusEl = document.getElementById('status');
+        const detailsEl = document.getElementById('details');
+        const retryBtn = document.getElementById('retryBtn');
+        const spinner = document.getElementById('spinner');
+
+        // Update status text
+        let statusText = '';
+        let statusClass = '';
+
+        if (status.error) {
+          statusText = 'Error al iniciar el servidor';
+          statusClass = 'error';
+          spinner.style.display = 'none';
+          retryBtn.classList.add('visible');
+          detailsEl.classList.add('visible');
+        } else if (status.exited) {
+          statusText = 'El servidor se detuvo inesperadamente';
+          statusClass = 'error';
+          spinner.style.display = 'none';
+          retryBtn.classList.add('visible');
+          detailsEl.classList.add('visible');
+        } else if (status.healthy) {
+          statusText = 'Servidor listo. Cargando panel…';
+          statusClass = 'success';
+          spinner.style.display = 'none';
+          // The dashboard window will open automatically
+        } else if (status.port > 0) {
+          statusText = `Servidor iniciado en puerto ${status.port}. Verificando salud…`;
+          statusClass = 'warning';
+        } else {
+          statusText = 'Iniciando servidor local…';
+          statusClass = '';
+        }
+
+        statusEl.textContent = statusText;
+        statusEl.className = 'status ' + statusClass;
+
+        // Build details output
+        let detailsLines = [];
+        if (status.port > 0) {
+          detailsLines.push(`Puerto: ${status.port}`);
+        }
+        if (status.healthy) {
+          detailsLines.push('✓ Health check OK');
+        }
+        if (status.exited) {
+          detailsLines.push(`✗ Proceso terminado (código: ${status.exit_code ?? 'desconocido'})`);
+        }
+        if (status.error) {
+          detailsLines.push(`✗ Error: ${status.error}`);
+        }
+        if (status.output) {
+          detailsLines.push('--- Salida del servidor ---');
+          detailsLines.push(status.output.trim());
+        }
+        detailsEl.textContent = detailsLines.join('\n');
+      }
+
+      async function retry() {
+        const retryBtn = document.getElementById('retryBtn');
+        const spinner = document.getElementById('spinner');
+        const statusEl = document.getElementById('status');
+        const detailsEl = document.getElementById('details');
+
+        retryBtn.classList.remove('visible');
+        retryBtn.disabled = true;
+        spinner.style.display = 'block';
+        statusEl.textContent = 'Reintentando…';
+        statusEl.className = 'status warning';
+        detailsEl.classList.remove('visible');
+
+        try {
+          await window.__TAURI__.invoke('retry_server_start');
+          // Reset polling to catch the new boot
+          pollStatus();
+        } catch (e) {
+          console.error('Retry failed:', e);
+          statusEl.textContent = 'Error al reintentar';
+          statusEl.className = 'status error';
+          spinner.style.display = 'none';
+          retryBtn.classList.add('visible');
+          retryBtn.disabled = false;
+        }
+      }
+
+      // Start polling
+      document.addEventListener('DOMContentLoaded', () => {
+        pollStatus();
+        pollInterval = setInterval(pollStatus, 1000);
+      });
+
+      // Also listen for the server port to be ready (dashboard will open)
+      window.addEventListener('message', (event) => {
+        if (event.data?.type === 'tiklive:server-ready') {
+          document.getElementById('status').textContent = 'Servidor listo. Redirigiendo…';
+          document.getElementById('status').className = 'status success';
+          document.getElementById('spinner').style.display = 'none';
+        }
+      });
+    </script>
   </body>
 </html>
