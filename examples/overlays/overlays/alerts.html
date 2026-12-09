@@ -31,14 +31,19 @@
       #stage {
         position: fixed;
         inset: 0;
+        z-index: 1;
         display: grid;
         place-items: center;
+        overflow: hidden;
       }
       .alert {
         display: flex;
         flex-direction: column;
         align-items: center;
         gap: 10px;
+        max-width: 80vw;
+        max-height: 80vh;
+        overflow: hidden;
         padding: 24px 40px;
         border-radius: 24px;
         background: rgba(16, 16, 22, 0.8);
@@ -89,8 +94,6 @@
   <body>
     <div id="stage"></div>
     <script type="module">
-      import { TikLive } from "/tiklive.js";
-
       const params = new URLSearchParams(location.search);
       // Numeric option with a default; a missing or non-numeric value falls back to `def`.
       const numParam = (k, def) =>
@@ -321,7 +324,10 @@
         return pick ? pick.username : "";
       }
 
-      function connect(username) {
+      async function connect(username) {
+        // Only the single-session mode needs the browser client; `?multichat=1` works even
+        // when /tiklive.js is missing or stale.
+        const { TikLive } = await import("/tiklive.js");
         const live = new TikLive({ username, events: ["gift", "follow", "subscribe", "share"] });
 
         live.on("gift", (e) => {
@@ -373,50 +379,84 @@
       function connectMultichat() {
         const token = params.get("token");
         const types = "gift,follow,share,subscribe,resubscribe,giftSubscribe,bits,raid";
-        const wsUrl = `${wsScheme}//${location.host}/ws/multichat?subscribe=1&replay=0&types=${types}${
+        // Replay a short window so switching preview tabs (which reloads the iframe) shows
+        // recent alerts immediately, without replaying the whole stream history.
+        const REPLAY_WINDOW_MS = 15_000;
+        const wsUrl = `${wsScheme}//${location.host}/ws/multichat?subscribe=1&replay=1&types=${types}${
           token ? `&token=${encodeURIComponent(token)}` : ""
         }`;
         const user = (u) =>
           u
             ? {
-                nickname: u.displayName || u.username,
-                uniqueId: u.username,
-                profilePictureUrl: u.avatarUrl,
+                nickname: u.displayName || u.nickname || u.username || u.uniqueId,
+                uniqueId: u.username || u.uniqueId || "",
+                profilePictureUrl: u.avatarUrl || u.profilePictureUrl || "",
               }
             : { nickname: "", uniqueId: "", profilePictureUrl: "" };
+        // Stable id fallback: a simulated or third-party event without `id` still shows.
+        const eventId = (event) => {
+          if (event.id) return String(event.id);
+          const parts = [
+            event.platform,
+            event.type,
+            event.timestamp,
+            event.user?.username || event.user?.uniqueId,
+            event.gift?.name || event.giftName,
+            event.bits,
+            event.viewers,
+          ];
+          const fallback = parts.filter((part) => part !== undefined && part !== null && part !== "").join(":");
+          return fallback ? `generated:${fallback}` : "";
+        };
         const seen = new Set();
+        const remember = (id) => {
+          if (!id || seen.has(id)) return false;
+          seen.add(id);
+          if (seen.size > 4000) {
+            const oldest = seen.values().next().value;
+            if (oldest !== undefined) seen.delete(oldest);
+          }
+          return true;
+        };
         const handle = (event) => {
-          if (!event || !event.id || seen.has(event.id)) return;
-          seen.add(event.id);
-          if (seen.size > 4000) seen.clear();
+          if (!event || !event.type) return;
+          const id = eventId(event);
+          if (!remember(id)) return;
+          const timestamp = Number(event.timestamp);
+          if (Number.isFinite(timestamp) && timestamp > 0 && timestamp < Date.now() - REPLAY_WINDOW_MS) return;
+          const actor = user(event.gifter ?? event.user);
           if (event.type === "gift") {
-            const total = Number(event.gift?.totalCoins) || 0;
-            if (event.gift?.streaking || total < minCoins) return;
-            const count = Number(event.gift?.count) || 0;
+            const gift = event.gift ?? {};
+            const count = Number(gift.count ?? event.giftCount ?? event.repeatCount) || 0;
+            const coinValue = Number(gift.coins ?? event.giftCoins) || 0;
+            const total =
+              Number(gift.totalCoins ?? event.coins ?? event.totalCoins) || coinValue * count;
+            if (gift.streaking === true || event.streaking === true || total < minCoins) return;
+            const image = gift.imageUrl ?? event.giftImageUrl;
             enqueue({
-              avatar: !event.gift?.imageUrl,
+              avatar: !image,
               accent: "#ffd166",
-              image: event.gift?.imageUrl || event.user?.avatarUrl,
-              title: [bold(nameOf(user(event.user))), ` envió ${count > 1 ? `${count}× ` : ""}${giftNameEs(event.gift?.name)}`],
-              sub: `${total.toLocaleString()} monedas`,
+              image: image || event.user?.avatarUrl,
+              title: [bold(nameOf(actor)), ` envió ${count > 1 ? `${count}× ` : ""}${giftNameEs(gift.name ?? event.giftName)}`],
+              sub: total > 0 ? `${total.toLocaleString()} monedas` : "",
             });
           } else if (event.type === "follow" && enabled("follows")) {
-            enqueue({ avatar: true, accent: "#7fdcff", image: event.user?.avatarUrl, title: [bold(nameOf(user(event.user))), " te siguió"] });
+            enqueue({ avatar: true, accent: "#7fdcff", image: event.user?.avatarUrl, title: [bold(nameOf(actor)), " te siguió"] });
           } else if ((event.type === "subscribe" || event.type === "resubscribe" || event.type === "giftSubscribe") && enabled("subs")) {
             const month = Number(event.months ?? event.count) || 0;
             enqueue({
               avatar: true,
               accent: "#ff7ad9",
               image: event.user?.avatarUrl,
-              title: [bold(nameOf(user(event.user))), event.type === "giftSubscribe" ? " regaló una suscripción" : " se suscribió"],
+              title: [bold(nameOf(actor)), event.type === "giftSubscribe" ? " regaló una suscripción" : " se suscribió"],
               sub: month > 1 ? `${month} meses` : "",
             });
           } else if (event.type === "share" && enabled("shares")) {
-            enqueue({ avatar: true, accent: "#9dff9d", image: event.user?.avatarUrl, title: [bold(nameOf(user(event.user))), " compartió la transmisión"] });
+            enqueue({ avatar: true, accent: "#9dff9d", image: event.user?.avatarUrl, title: [bold(nameOf(actor)), " compartió la transmisión"] });
           } else if (event.type === "bits") {
-            enqueue({ avatar: true, accent: "#ffd166", image: event.user?.avatarUrl, title: [bold(nameOf(user(event.user))), ` envió ${Number(event.bits) || 0} bits`] });
+            enqueue({ avatar: true, accent: "#ffd166", image: event.user?.avatarUrl, title: [bold(nameOf(actor)), ` envió ${Number(event.bits) || 0} bits`] });
           } else if (event.type === "raid") {
-            enqueue({ avatar: true, accent: "#7fdcff", image: event.user?.avatarUrl, title: [bold(nameOf(user(event.user))), ` llegó en raid (${Number(event.viewers) || 0})`] });
+            enqueue({ avatar: true, accent: "#7fdcff", image: event.user?.avatarUrl, title: [bold(nameOf(actor)), ` llegó en raid (${Number(event.viewers) || 0})`] });
           }
         };
         (function connect() {
@@ -433,7 +473,7 @@
             } catch {
               return;
             }
-            if (msg.type === "events") (msg.events ?? []).forEach(handle);
+            if (msg.type === "snapshot" || msg.type === "events") (msg.events ?? []).forEach(handle);
           });
           socket.addEventListener("error", () => socket.close());
           socket.addEventListener("close", () => setTimeout(connect, 3000));
@@ -448,14 +488,14 @@
           return;
         }
         if (explicitUser) {
-          connect(explicitUser);
+          await connect(explicitUser);
           return;
         }
         let announced = false;
         for (;;) {
           const username = await resolveRealSession();
           if (username) {
-            connect(username);
+            await connect(username);
             return;
           }
           if (!announced) {
