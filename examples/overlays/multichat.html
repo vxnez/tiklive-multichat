@@ -997,6 +997,20 @@
                     <a class="btn" href="/overlays/alerts.html" target="_blank" rel="noopener">Overlay de alertas</a>
                     <a class="btn" href="/media.html" target="_blank" rel="noopener">Sonidos y medios</a>
                   </div>
+                  <hr />
+                  <h3>Dispositivo de salida de audio (App nativa)</h3>
+                  <p class="card-note" id="audio-device-note">
+                    Elige por dónde sale el audio del reproductor nativo (WASAPI). Así puedes mandarlo
+                    directo a OBS Studio con una entrada de audio, sin capturar la ventana de Windows.
+                  </p>
+                  <div class="form">
+                    <label>Dispositivo de salida<select id="audio-device-select"></select></label>
+                    <div class="card-actions wrap">
+                      <button class="btn" id="audio-device-refresh" type="button">Actualizar dispositivos</button>
+                      <button class="btn" id="audio-device-test" type="button">Probar salida</button>
+                    </div>
+                  </div>
+                  <p class="save-state" id="audio-device-status" role="status" aria-live="polite" hidden></p>
                 </article>
 
                 <article class="card config-panel" data-config-panel="obs">

@@ -617,6 +617,11 @@ html[data-compact="1"] .chat-line { padding: 2px 6px; }
 .config-panel { display: none; }
 .config-panel.is-active { display: block; }
 .config-panel h2 { margin-bottom: 10px; }
+.config-panel h3 { font-size: 13px; margin: 14px 0 6px; color: var(--text); }
+.config-panel .form { gap: 10px; }
+.config-panel .form label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--muted); }
+.config-panel .form select { width: 100%; max-width: 420px; }
+.config-panel .form .card-actions { margin-top: 0; }
 .connection-list { display: flex; flex-direction: column; gap: 8px; }
 .connection { display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 12px; }
 .connection div { display: flex; flex-direction: column; }
