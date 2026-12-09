@@ -29,6 +29,32 @@ const withTokenEnv = <A>(value: string | undefined, fn: () => A): A => {
   }
 };
 
+/** Runs `fn` with TIKLIVE_PORT set to `value` (or unset), then restores it. */
+const withTiklivePortEnv = <A>(value: string | undefined, fn: () => A): A => {
+  const previous = process.env.TIKLIVE_PORT;
+  if (value === undefined) delete process.env.TIKLIVE_PORT;
+  else process.env.TIKLIVE_PORT = value;
+  try {
+    return fn();
+  } finally {
+    if (previous === undefined) delete process.env.TIKLIVE_PORT;
+    else process.env.TIKLIVE_PORT = previous;
+  }
+};
+
+/** Runs `fn` with PORT set to `value` (or unset), then restores it. */
+const withPortEnv = <A>(value: string | undefined, fn: () => A): A => {
+  const previous = process.env.PORT;
+  if (value === undefined) delete process.env.PORT;
+  else process.env.PORT = value;
+  try {
+    return fn();
+  } finally {
+    if (previous === undefined) delete process.env.PORT;
+    else process.env.PORT = previous;
+  }
+};
+
 /**
  * Runs `fn` with process.exit replaced by a throw, and console output captured. Returns the exit
  * code (undefined when it did not exit), the error lines and the warning lines.
@@ -184,6 +210,47 @@ describe("parseCli", () => {
     withDataDirEnv("/srv/tiklive", () => {
       expect(parseCli([]).dataDir).toBe("/srv/tiklive");
       expect(parseCli(["--data-dir", "./data"]).dataDir).toBe("./data");
+    });
+  });
+
+  // Port priority tests: --port > TIKLIVE_PORT > PORT > 8080
+  it("defaults to port 8080 when nothing is specified", () => {
+    withTiklivePortEnv(undefined, () => {
+      withPortEnv(undefined, () => {
+        expect(parseCli([]).port).toBe(8080);
+      });
+    });
+  });
+
+  it("uses PORT env var when set", () => {
+    withTiklivePortEnv(undefined, () => {
+      withPortEnv("9000", () => {
+        expect(parseCli([]).port).toBe(9000);
+      });
+    });
+  });
+
+  it("uses TIKLIVE_PORT env var when set (overrides PORT)", () => {
+    withTiklivePortEnv("9001", () => {
+      withPortEnv("9000", () => {
+        expect(parseCli([]).port).toBe(9001);
+      });
+    });
+  });
+
+  it("uses --port flag over env vars (highest priority)", () => {
+    withTiklivePortEnv("9001", () => {
+      withPortEnv("9000", () => {
+        expect(parseCli(["--port", "9002"]).port).toBe(9002);
+      });
+    });
+  });
+
+  it("uses -p short flag over env vars", () => {
+    withTiklivePortEnv("9001", () => {
+      withPortEnv("9000", () => {
+        expect(parseCli(["-p", "9003"]).port).toBe(9003);
+      });
     });
   });
 });

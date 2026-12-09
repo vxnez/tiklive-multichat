@@ -230,6 +230,10 @@ fn try_start_on_port(
     let mut command = resolve_command(app, port, data_dir)?;
     configure_no_console(&mut command);
     
+    // Pass the port via both TIKLIVE_PORT and PORT env vars for the sidecar
+    command.env("TIKLIVE_PORT", port.to_string());
+    command.env("PORT", port.to_string());
+    
     // Capture stdout and stderr for diagnostics
     command
         .stdin(Stdio::null())
@@ -240,7 +244,7 @@ fn try_start_on_port(
         .spawn()
         .map_err(|e| format!("could not launch the tiklive server sidecar: {e}"))?;
 
-    // Capture stdout in background
+    // Capture stdout in background and parse TIKLIVE_READY_PORT
     if let Some(stdout) = child.stdout.take() {
         let boot_state = boot_state.clone();
         std::thread::spawn(move || {
@@ -249,6 +253,12 @@ fn try_start_on_port(
             for line in reader.lines() {
                 if let Ok(line) = line {
                     boot_state.append_output(&format!("[stdout] {line}"));
+                    // Parse TIKLIVE_READY_PORT=<port> from stdout
+                    if line.starts_with("TIKLIVE_READY_PORT=") {
+                        if let Ok(ready_port) = line["TIKLIVE_READY_PORT=".len()..].parse::<u16>() {
+                            boot_state.set_port(ready_port);
+                        }
+                    }
                 }
             }
         });
