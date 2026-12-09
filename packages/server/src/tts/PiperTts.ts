@@ -94,6 +94,49 @@ const ttsError = (reason: TtsError["reason"], message: string) => new TtsError({
 
 const describe = (cause: unknown): string => (cause instanceof Error ? cause.message : String(cause));
 
+const ascii = (bytes: Uint8Array, start: number, end: number): string => {
+  let text = "";
+  for (let index = start; index < end; index += 1) text += String.fromCharCode(bytes[index] ?? 0);
+  return text;
+};
+
+/**
+ * A WAV file starts with a 44-byte RIFF/WAVE header. Piper can exit with code 0 and still
+ * write nothing (for example when its model or espeak data is broken), so callers must
+ * treat a missing, empty or non-WAV file as a failure instead of a silent success.
+ */
+export const validateWavBytes = (bytes: Uint8Array): Uint8Array => {
+  if (bytes.length < 44) {
+    throw new Error(`Piper produced an empty or truncated WAV (${bytes.length} bytes)`);
+  }
+  if (ascii(bytes, 0, 4) !== "RIFF" || ascii(bytes, 8, 12) !== "WAVE") {
+    throw new Error("Piper output is not a RIFF/WAVE file");
+  }
+  return bytes;
+};
+
+const stderrHint = (stderr: string): string => {
+  const trimmed = stderr.trim();
+  return trimmed ? ` Piper said: ${trimmed.slice(0, MAX_ERROR_LENGTH)}` : "";
+};
+
+/** Reads Piper's output file and refuses empty or malformed audio. */
+const readWavOutput = async (outputPath: string, stderr: string): Promise<Uint8Array> => {
+  let bytes: Uint8Array;
+  try {
+    bytes = new Uint8Array(await readFile(outputPath));
+  } catch (cause) {
+    throw new Error(
+      `Piper exited successfully but wrote no audio file (${describe(cause)}).${stderrHint(stderr)}`,
+    );
+  }
+  try {
+    return validateWavBytes(bytes);
+  } catch (cause) {
+    throw new Error(`${describe(cause)}.${stderrHint(stderr)}`);
+  }
+};
+
 const readVoiceConfig = async (configPath: string): Promise<VoiceConfig> => {
   try {
     const parsed = JSON.parse(await readFile(configPath, "utf8")) as unknown;
@@ -197,8 +240,8 @@ const runPiper = (
         settle(() => reject(new Error(stderr.trim() || `Piper exited with code ${code}`)));
         return;
       }
-      void readFile(outputPath).then(
-        (bytes) => settle(() => resolve(new Uint8Array(bytes))),
+      void readWavOutput(outputPath, stderr).then(
+        (bytes) => settle(() => resolve(bytes)),
         (cause) => settle(() => reject(cause)),
       );
     });
@@ -249,7 +292,8 @@ const runPiperNative = async (
   if (result.code !== 0) {
     throw new Error(nativeErrorFrom(result, `Piper exited with code ${result.code}`));
   }
-  return new Uint8Array(await readFile(outputPath));
+  const stderr = result.stderr;
+  return readWavOutput(outputPath, stderr);
 };
 
 const make = (options: PiperOptions) => {

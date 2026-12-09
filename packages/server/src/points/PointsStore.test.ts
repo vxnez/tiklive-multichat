@@ -368,18 +368,26 @@ const textOnDiskSoon = (dir: string, ready: (text: string) => boolean) =>
     }
   });
 
-/** The parsed streamer's file, once `ready` accepts it. Waits in real time, like `onDiskSoon`. */
-const parsedOnDiskSoon = (dir: string, ready: (saved: OnDisk) => boolean) =>
-  Effect.promise(async () => {
+/**
+ * Waits for the parsed streamer's file like `onDiskSoon`, but keeps advancing the fake clock
+ * while it waits. A flush that is still writing when the test calls `TestClock.adjust` re-arms
+ * its sleep afterwards, so under full-suite load a single adjust can land in that gap and the
+ * next flush never fires.
+ */
+const parsedOnDiskAfterFlush = (dir: string, ready: (saved: OnDisk) => boolean) =>
+  Effect.gen(function* () {
     const deadline = Date.now() + DISK_WAIT_MS;
     for (;;) {
-      const saved = await readFile(join(dir, "points", `${USER}.json`), "utf8").then(
-        (text) => JSON.parse(text) as OnDisk,
-        () => undefined,
+      yield* TestClock.adjust("5 seconds");
+      const saved = yield* Effect.promise(() =>
+        readFile(join(dir, "points", `${USER}.json`), "utf8").then(
+          (text) => JSON.parse(text) as OnDisk,
+          () => undefined,
+        ),
       );
       if (saved && ready(saved)) return saved;
       if (Date.now() >= deadline) return undefined;
-      await new Promise((resolve) => setTimeout(resolve, DISK_POLL_MS));
+      yield* Effect.promise(() => new Promise((resolve) => setTimeout(resolve, DISK_POLL_MS)));
     }
   });
 
@@ -581,14 +589,14 @@ describe("PointsStore in a file", () => {
             const store = yield* PointsStore;
             yield* store.record(USER, follow("1"));
             yield* TestClock.adjust("5 seconds");
-            expect(yield* parsedOnDiskSoon(dir, (saved) => saved.viewers.length === 1)).toBeDefined();
+            expect(yield* parsedOnDiskAfterFlush(dir, (saved) => saved.viewers.length === 1)).toBeDefined();
 
             yield* store.adjust(USER, "1", { set: 99 });
             expect(yield* onDisk(dir)).toMatchObject({ viewers: [{ userId: "1", points: 99 }] });
 
             yield* store.record(USER, follow("2"));
             yield* TestClock.adjust("5 seconds");
-            const second = yield* parsedOnDiskSoon(dir, (saved) => saved.viewers.length === 2);
+            const second = yield* parsedOnDiskAfterFlush(dir, (saved) => saved.viewers.length === 2);
             expect(second?.viewers.map((v) => [v.userId, v.points])).toEqual([
               ["1", 99],
               ["2", 50],
@@ -599,7 +607,7 @@ describe("PointsStore in a file", () => {
 
             yield* store.record(USER, follow("3"));
             yield* TestClock.adjust("5 seconds");
-            const third = yield* parsedOnDiskSoon(dir, (saved) => saved.viewers.length === 1);
+            const third = yield* parsedOnDiskAfterFlush(dir, (saved) => saved.viewers.length === 1);
             expect(third?.viewers.map((v) => [v.userId, v.points])).toEqual([["3", 50]]);
           }).pipe(Effect.provide(layerFile(dir)));
         }),

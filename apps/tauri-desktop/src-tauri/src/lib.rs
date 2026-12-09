@@ -25,6 +25,8 @@ pub struct DesktopState {
 }
 
 pub fn run() {
+    configure_webview2_audio();
+
     let port = std::env::var("TIKLIVE_DESKTOP_PORT")
         .ok()
         .and_then(|value| value.trim().parse::<u16>().ok())
@@ -88,6 +90,28 @@ pub fn run() {
         });
 }
 
+/// WebView2 blocks autoplay until the page receives a click. The hidden audio player never
+/// gets one, so allow autoplay for every webview the app creates. Existing arguments set by
+/// the environment are preserved.
+fn configure_webview2_audio() {
+    #[cfg(target_os = "windows")]
+    {
+        const FLAGS: [&str; 3] = [
+            "--autoplay-policy=no-user-gesture-required",
+            "--disable-background-timer-throttling",
+            "--disable-renderer-backgrounding",
+        ];
+        let current = std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").unwrap_or_default();
+        let mut args: Vec<&str> = current.split_whitespace().collect();
+        for flag in FLAGS {
+            if !args.contains(&flag) {
+                args.push(flag);
+            }
+        }
+        std::env::set_var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", args.join(" "));
+    }
+}
+
 fn boot(app: tauri::AppHandle, port: u16) {
     let data_dir = app
         .path()
@@ -109,6 +133,16 @@ fn boot(app: tauri::AppHandle, port: u16) {
     let healthy = server::wait_for_health(port, std::time::Duration::from_secs(30));
     if !healthy {
         eprintln!("tiklive: the local server did not become healthy on port {port}");
+    }
+
+    // The dashboard itself only shows what the server queues. The hidden player is the
+    // webview that actually turns rule speech and sounds into audio, so it must exist
+    // for chat TTS to be heard in the installed app.
+    let player_url = format!(
+        "http://127.0.0.1:{port}/overlays/actions.html?app=1&visuals=0&obs=0&sounds=1&speech=1"
+    );
+    if let Err(error) = open_player(&app, &player_url) {
+        eprintln!("tiklive: could not open the audio player window: {error}");
     }
 
     let url = format!("http://127.0.0.1:{port}/multichat.html");
@@ -157,6 +191,17 @@ fn open_dashboard(app: &tauri::AppHandle, url: &str) -> tauri::Result<()> {
         .min_inner_size(720.0, 480.0)
         .visible(true)
         .initialization_script(&updates::bridge_script())
+        .build()
+        .map(|_| ())
+}
+
+/// Hidden webview that runs the actions player (rule speech, sounds and soundboard pads).
+/// It is never focused or shown, but it must stay alive: closing it silences the app.
+fn open_player(app: &tauri::AppHandle, url: &str) -> tauri::Result<()> {
+    WebviewWindowBuilder::new(app, "player", WebviewUrl::External(url.parse().unwrap()))
+        .title("TikLive audio")
+        .visible(false)
+        .skip_taskbar(true)
         .build()
         .map(|_| ())
 }
