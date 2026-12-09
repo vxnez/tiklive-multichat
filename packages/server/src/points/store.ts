@@ -6,6 +6,7 @@ import {
   type LiveEvent,
   type LiveUser,
   Platform,
+  type UnifiedEvent,
 } from "@tiklive/contracts";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
@@ -80,26 +81,71 @@ const platformOf = (event: LiveEvent & { platform?: Platform; user?: { platform?
 /** Points one event is worth to a viewer. Also updates the viewer's counters and cooldown. */
 const earn = (event: LiveEvent, viewer: Viewer, settings: PointsSettings, now: number): number => {
   switch (event.type) {
-    case "chat": {
-      viewer.messages += 1;
-      const due =
-        viewer.lastChatAt === null || now - viewer.lastChatAt >= settings.messageCooldownSeconds * 1000;
-      if (!due) return 0;
-      viewer.lastChatAt = now;
-      return settings.perMessage;
-    }
+    case "chat":
+      return earnChat(viewer, settings, now);
     case "gift": {
       // A combo fires repeatedly while it runs. Only the final event (streaking: false) counts.
       if (event.streaking) return 0;
       viewer.coins += event.totalDiamonds;
       return event.totalDiamonds * settings.perCoin;
     }
-    case "like": {
-      viewer.likeCarry += event.likeCount;
-      const whole = Math.floor(viewer.likeCarry / settings.likesPerPoint);
-      viewer.likeCarry -= whole * settings.likesPerPoint;
-      return whole;
+    case "like":
+      return earnLikes(viewer, settings, event.likeCount);
+    case "follow":
+      return settings.perFollow;
+    case "share":
+      return settings.perShare;
+    case "subscribe":
+      return settings.perSubscribe;
+    case "join":
+      return settings.perJoin;
+    default:
+      return 0;
+  }
+};
+
+/** Chat scoring, shared with `unifiedEarn`: counts the message, applies the chat cooldown. */
+const earnChat = (viewer: Viewer, settings: PointsSettings, now: number): number => {
+  viewer.messages += 1;
+  const due = viewer.lastChatAt === null || now - viewer.lastChatAt >= settings.messageCooldownSeconds * 1000;
+  if (!due) return 0;
+  viewer.lastChatAt = now;
+  return settings.perMessage;
+};
+
+/** Like scoring, shared with `unifiedEarn`: whole points from the running like carry. */
+const earnLikes = (viewer: Viewer, settings: PointsSettings, count: number): number => {
+  viewer.likeCarry += count;
+  const whole = Math.floor(viewer.likeCarry / settings.likesPerPoint);
+  viewer.likeCarry -= whole * settings.likesPerPoint;
+  return whole;
+};
+
+const UNIFIED_EARN_TYPES: ReadonlySet<string> = new Set([
+  "chat",
+  "gift",
+  "like",
+  "follow",
+  "share",
+  "subscribe",
+  "join",
+]);
+
+/** True for unified events that can earn or register points. */
+export const unifiedEarns = (event: UnifiedEvent): boolean => UNIFIED_EARN_TYPES.has(event.type);
+
+/** Points one multichat (unified) event is worth. Same rules as `earn`, unified field names. */
+const unifiedEarn = (event: UnifiedEvent, viewer: Viewer, settings: PointsSettings, now: number): number => {
+  switch (event.type) {
+    case "chat":
+      return earnChat(viewer, settings, now);
+    case "gift": {
+      if (event.gift.streaking) return 0;
+      viewer.coins += event.gift.totalCoins;
+      return event.gift.totalCoins * settings.perCoin;
     }
+    case "like":
+      return earnLikes(viewer, settings, event.count);
     case "follow":
       return settings.perFollow;
     case "share":
@@ -357,6 +403,48 @@ export const makeStore = (persistence: Persistence, batched: boolean) =>
             viewer.profilePictureUrl = user.profilePictureUrl;
             viewer.lastSeen = now;
             viewer.points += earn(event, viewer, board.settings, now);
+            board.version += 1;
+          }),
+        ),
+
+      recordUnified: (username, event) =>
+        withBoard(
+          username,
+          Effect.gen(function* () {
+            if (!unifiedEarns(event)) return;
+            const user = event.user;
+            if (user === undefined) return;
+            const userId = user.id ?? user.username.toLowerCase();
+            if (userId === "") return;
+            const board = yield* boardFor(username);
+            const now = yield* Clock.currentTimeMillis;
+            const platform = event.platform;
+            const key = viewerKey(platform, userId);
+            let viewer = board.viewers.get(key);
+            if (!viewer && event.type === "join" && board.settings.perJoin === 0) return;
+            if (!viewer) {
+              viewer = {
+                userId,
+                uniqueId: user.username,
+                nickname: user.displayName,
+                profilePictureUrl: user.avatarUrl ?? "",
+                points: 0,
+                coins: 0,
+                messages: 0,
+                firstSeen: now,
+                lastSeen: now,
+                likeCarry: 0,
+                lastChatAt: null,
+                platform,
+              };
+              board.viewers.set(key, viewer);
+            }
+            // The newest name and picture win, so the leaderboard follows renames.
+            viewer.uniqueId = user.username || userId;
+            viewer.nickname = user.displayName || user.username;
+            viewer.profilePictureUrl = user.avatarUrl ?? viewer.profilePictureUrl;
+            viewer.lastSeen = now;
+            viewer.points += unifiedEarn(event, viewer, board.settings, now);
             board.version += 1;
           }),
         ),

@@ -437,6 +437,7 @@ describe("local event simulator", () => {
         platform: "twitch",
         type: "follow",
         displayName: "Prueba",
+        live: false,
       });
       expect(follow.status).toBe(200);
       const result = await json(follow);
@@ -451,6 +452,7 @@ describe("local event simulator", () => {
         type: "chat",
         username: "prueba",
         message: "Hola desde TikTok",
+        live: false,
       });
       expect(tiktok.status).toBe(200);
       const tiktokResult = await json(tiktok);
@@ -650,6 +652,111 @@ describe("local event simulator", () => {
         expect(gift.actions[0].ruleId).toBe("kick-gift");
         expect(gift.actions[0].steps[0].text).toBe("Fan envió 3 Rosa");
       }
+    }),
+  );
+
+  it.live("live simulations run the full pipeline: rules, WebSocket, history and points", () => {
+    const dir = dataDir();
+    mkdirSync(join(dir, "multichat"), { recursive: true });
+    writeFileSync(
+      join(dir, "multichat", "settings.json"),
+      JSON.stringify({ version: 1, tiktok: { username: "canal_test" } }),
+    );
+    return serve({ dataDir: dir }, async (base) => {
+      const rule = {
+        id: "live-gift",
+        name: "Gracias por el regalo",
+        enabled: true,
+        platforms: ["kick"],
+        trigger: { types: ["gift"] },
+        steps: [
+          { kind: "sound", url: "/media/fanfarra.mp3", volume: 0.8 },
+          { kind: "speak", text: "Gracias {nickname}" },
+        ],
+      };
+      expect((await put(base, "/api/multichat/rules", { revision: 0, rules: [rule] })).status).toBe(200);
+
+      const open: Array<Client> = [];
+      try {
+        const client = await connect(`${base.ws}/ws/multichat?subscribe=1&replay=0`, open);
+        const result = await json(
+          await simulate(base, {
+            platform: "kick",
+            type: "gift",
+            username: "regalon",
+            displayName: "Regalón",
+            giftName: "Rosa",
+            giftCount: 3,
+            giftCoins: 50,
+            live: true,
+          }),
+        );
+        expect(result.matched).toBe(1);
+        expect(result.actions[0].ruleId).toBe("live-gift");
+        expect(result.event.simulated).toBe(true);
+
+        await client.waitFor(
+          (m) =>
+            m.type === "events" &&
+            Array.isArray(m.events) &&
+            m.events.some((event: Msg) => event.id === result.event.id),
+          "simulated event broadcast over /ws/multichat",
+        );
+        await client.waitFor(
+          (m) => m.type === "action" && m.ruleId === "live-gift",
+          "rule action broadcast over /ws/multichat",
+        );
+
+        await waitUntil("history contains the simulated event", async () => {
+          const history = await json(await fetch(`${base.http}/api/multichat/history?limit=100`));
+          return history.events.some(
+            (event: Msg) => event.id === result.event.id && event.simulated === true,
+          );
+        });
+
+        // Rosa x3 a 50 coins = 150 coins; perCoin 10 → 1500 puntos para @regalon.
+        await waitUntil("points recorded from the live simulated gift", async () => {
+          const board = await json(await fetch(`${base.http}/api/sessions/canal_test/points?platform=kick`));
+          return board.viewers.some((viewer: Msg) => viewer.uniqueId === "regalon" && viewer.points === 1500);
+        });
+      } finally {
+        closeAll(open);
+      }
+    });
+  });
+
+  it.live("live chat votes reach the active poll", () =>
+    serve({ dataDir: dataDir() }, async (base) => {
+      const created = await fetch(`${base.http}/api/poll`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          question: "¿Qué juego jugamos?",
+          options: [{ label: "Valorant" }, { label: "Minecraft" }],
+        }),
+      });
+      expect(created.status).toBe(200);
+
+      const result = await json(
+        await simulate(base, {
+          platform: "twitch",
+          type: "chat",
+          username: "votante",
+          displayName: "Votante",
+          message: "1",
+          live: true,
+        }),
+      );
+      expect(result.event.simulated).toBe(true);
+
+      await waitUntil("the simulated chat becomes a poll vote", async () => {
+        const poll = await json(await fetch(`${base.http}/api/poll`));
+        return (
+          poll.poll !== null &&
+          poll.poll.totalVotes === 1 &&
+          poll.poll.options.some((option: Msg) => option.key === "1" && option.votes === 1)
+        );
+      });
     }),
   );
 });
@@ -912,6 +1019,7 @@ describe("Fase A rules API", () => {
           displayName: "Fan",
           message: "!misil topo",
           isModerator: true,
+          live: false,
         }),
       );
       expect(preview.matched).toBe(1);
@@ -945,6 +1053,7 @@ describe("Fase A rules API", () => {
           username: "fan",
           displayName: "Fan",
           message: "!play topo rojo",
+          live: false,
         }),
       );
       expect(notMod.matched).toBe(0);
@@ -958,6 +1067,7 @@ describe("Fase A rules API", () => {
           displayName: "Fan",
           message: "PLAY topo rojo",
           isModerator: true,
+          live: false,
         }),
       );
       expect(mod.matched).toBe(1);
@@ -972,6 +1082,7 @@ describe("Fase A rules API", () => {
           displayName: "Fan",
           message: "ve play topo",
           isModerator: true,
+          live: false,
         }),
       );
       expect(wrongWord.matched).toBe(0);

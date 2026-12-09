@@ -113,7 +113,8 @@ const eventBase = {
   /** The untouched platform event. Kept for rules, debugging and future fields. */
   source: Schema.Unknown,
   metadata: Schema.Record(Schema.String, Schema.Unknown),
-  /** True for locally generated test events. They never enter real history or stats. */
+  /** True for locally generated test events. Live simulations still flow through the real
+   *  pipeline (history, rules, overlays); overlays may use this flag to mark them. */
   simulated: Schema.optionalKey(Schema.Boolean),
 };
 
@@ -1037,8 +1038,15 @@ export const SimulateEventRequest = Schema.Struct({
   isSubscriber: Schema.optionalKey(Schema.Boolean),
   isFollower: Schema.optionalKey(Schema.Boolean),
   isBroadcaster: Schema.optionalKey(Schema.Boolean),
-  /** Only evaluate this rule, for the per-rule test button. */
+  /** Only evaluate this rule, for the per-rule test button. Implies an isolated preview. */
   ruleId: Schema.optionalKey(Schema.String),
+  /**
+   * Live simulation mode. Default true: the event goes through the real pipeline
+   * (hub history + `/ws/multichat` broadcast, rule side effects like sounds, TTS, OBS and
+   * webhooks, poll votes and points). Set false for an isolated preview that only returns
+   * the rendered actions. Always isolated when `ruleId` is present.
+   */
+  live: Schema.optionalKey(Schema.Boolean),
 });
 export type SimulateEventRequest = typeof SimulateEventRequest.Type;
 

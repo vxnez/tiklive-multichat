@@ -1190,10 +1190,25 @@ export const make = (options: MultichatOptions = {}) =>
           throw new Error(`Tipo de evento de prueba no compatible: ${String(request.type)}`);
       }
       const localized = localizeEvent(event);
-      const actions = evaluateRules(localized, {
-        simulate: true,
-        ...(request.ruleId ? { ruleId: request.ruleId } : {}),
-      });
+      // `live` (the default) pushes the event through the same pipeline as a connector event:
+      // hub history + `/ws/multichat` broadcast, rules with their real side effects (sounds,
+      // Piper TTS, OBS, webhooks), persisted counters and cooldowns, poll votes and points.
+      // The per-rule Test button and `live: false` stay isolated previews.
+      const preview = request.live === false || request.ruleId !== undefined;
+      if (preview) {
+        const previewActions = evaluateRules(localized, {
+          simulate: true,
+          ...(request.ruleId ? { ruleId: request.ruleId } : {}),
+        });
+        return { event: localized, actions: [...previewActions], matched: previewActions.length };
+      }
+      if (hub.add(localized)) {
+        Effect.runFork(handleInteractivity(localized));
+        if (Option.isSome(pointsOption) && settings.tiktok.username !== "") {
+          Effect.runFork(pointsOption.value.recordUnified(settings.tiktok.username, localized));
+        }
+      }
+      const actions = evaluateRules(localized);
       return { event: localized, actions: [...actions], matched: actions.length };
     };
 

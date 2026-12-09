@@ -7,7 +7,10 @@ import {
   DEFAULT_POINTS_SETTINGS,
   type LiveEvent,
   type LiveUser,
+  type Platform,
   type PointsSettings,
+  type UnifiedEvent,
+  type UnifiedUser,
 } from "@tiklive/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -967,5 +970,166 @@ describe("PointsStore multi-platform support", () => {
       expect(viewer.points).toBe(100);
       expect(viewer.platform).toBe("tiktok");
     }),
+  );
+});
+
+describe("PointsStore: recordUnified (multichat live simulation)", () => {
+  const uUser = (username: string, platform: Platform): UnifiedUser => ({
+    platform,
+    username,
+    displayName: username,
+    badges: [],
+  });
+
+  const uChat = (username: string, platform: Platform = "twitch", text = "hola"): UnifiedEvent => ({
+    type: "chat",
+    id: `${platform}:u-${username}-chat`,
+    platform,
+    timestamp: 0,
+    user: uUser(username, platform),
+    source: {},
+    metadata: {},
+    message: { text, fragments: [{ type: "text", text }] },
+  });
+
+  const uGift = (
+    username: string,
+    coins: number,
+    count: number,
+    streaking = false,
+    platform: Platform = "twitch",
+  ): UnifiedEvent => ({
+    type: "gift",
+    id: `${platform}:u-${username}-gift`,
+    platform,
+    timestamp: 0,
+    user: uUser(username, platform),
+    source: {},
+    metadata: {},
+    gift: { id: "g", name: "Rosa", coins, count, totalCoins: coins * count, streaking },
+  });
+
+  const uLike = (username: string, count: number, platform: Platform = "twitch"): UnifiedEvent => ({
+    type: "like",
+    id: `${platform}:u-${username}-like`,
+    platform,
+    timestamp: 0,
+    user: uUser(username, platform),
+    source: {},
+    metadata: {},
+    count,
+    total: count,
+  });
+
+  it.effect("a unified gift pays coins and points", () =>
+    Effect.gen(function* () {
+      const store = yield* PointsStore;
+      yield* store.recordUnified(USER, uGift("regalon", 50, 3));
+      const viewer = Option.getOrThrow(yield* store.get(USER, "regalon", "twitch"));
+      expect(viewer.coins).toBe(150);
+      expect(viewer.points).toBe(1500);
+      expect(viewer.platform).toBe("twitch");
+    }).pipe(Effect.provide(layerMemory)),
+  );
+
+  it.effect("a streaking gift only adds coins on its final event", () =>
+    Effect.gen(function* () {
+      const store = yield* PointsStore;
+      yield* store.recordUnified(USER, uGift("regalon", 1, 5, true));
+      const streaking = Option.getOrThrow(yield* store.get(USER, "regalon", "twitch"));
+      expect(streaking.points).toBe(0);
+      yield* store.recordUnified(USER, uGift("regalon", 1, 6));
+      const final = Option.getOrThrow(yield* store.get(USER, "regalon", "twitch"));
+      expect(final.coins).toBe(6);
+      expect(final.points).toBe(60);
+    }).pipe(Effect.provide(layerMemory)),
+  );
+
+  it.effect("likes carry over likesPerPoint", () =>
+    Effect.gen(function* () {
+      const store = yield* PointsStore;
+      yield* store.recordUnified(USER, uLike("fana", 25));
+      const viewer = Option.getOrThrow(yield* store.get(USER, "fana", "twitch"));
+      expect(viewer.points).toBe(1);
+      yield* store.recordUnified(USER, uLike("fana", 18));
+      const next = Option.getOrThrow(yield* store.get(USER, "fana", "twitch"));
+      expect(next.points).toBe(2);
+    }).pipe(Effect.provide(layerMemory)),
+  );
+
+  it.effect("the chat cooldown gates repeated messages", () =>
+    Effect.gen(function* () {
+      const store = yield* PointsStore;
+      yield* store.recordUnified(USER, uChat("chatter"));
+      yield* store.recordUnified(USER, uChat("chatter", "twitch", "otra vez"));
+      const viewer = Option.getOrThrow(yield* store.get(USER, "chatter", "twitch"));
+      expect(viewer.points).toBe(1);
+      expect(viewer.messages).toBe(2);
+    }).pipe(Effect.provide(layerMemory)),
+  );
+
+  it.effect("follow, share and subscribe pay their settings", () =>
+    Effect.gen(function* () {
+      const store = yield* PointsStore;
+      yield* store.recordUnified(USER, {
+        type: "follow",
+        id: "twitch:u-nuevo-follow",
+        platform: "twitch",
+        timestamp: 0,
+        user: uUser("nuevo", "twitch"),
+        source: {},
+        metadata: {},
+      });
+      yield* store.recordUnified(USER, {
+        type: "share",
+        id: "kick:u-nuevo-share",
+        platform: "kick",
+        timestamp: 0,
+        user: uUser("nuevo", "kick"),
+        source: {},
+        metadata: {},
+      });
+      yield* store.recordUnified(USER, {
+        type: "subscribe",
+        id: "youtube:u-nuevo-sub",
+        platform: "youtube",
+        timestamp: 0,
+        user: uUser("nuevo", "youtube"),
+        source: {},
+        metadata: {},
+        months: 1,
+      });
+      expect((Option.getOrThrow(yield* store.get(USER, "nuevo", "twitch"))).points).toBe(50);
+      expect((Option.getOrThrow(yield* store.get(USER, "nuevo", "kick"))).points).toBe(20);
+      expect((Option.getOrThrow(yield* store.get(USER, "nuevo", "youtube"))).points).toBe(200);
+    }).pipe(Effect.provide(layerMemory)),
+  );
+
+  it.effect("non-earning types are ignored", () =>
+    Effect.gen(function* () {
+      const store = yield* PointsStore;
+      yield* store.recordUnified(USER, {
+        type: "system",
+        id: "twitch:u-system",
+        platform: "twitch",
+        timestamp: 0,
+        source: {},
+        metadata: {},
+        originalType: "simulation",
+        text: "aviso",
+      });
+      const viewer = yield* store.get(USER, "fan", "twitch");
+      expect(Option.isNone(viewer)).toBe(true);
+    }).pipe(Effect.provide(layerMemory)),
+  );
+
+  it.effect("the same handle scores once per platform", () =>
+    Effect.gen(function* () {
+      const store = yield* PointsStore;
+      yield* store.recordUnified(USER, uChat("ana", "twitch"));
+      yield* store.recordUnified(USER, uChat("ana", "youtube"));
+      expect((Option.getOrThrow(yield* store.get(USER, "ana", "twitch"))).points).toBe(1);
+      expect((Option.getOrThrow(yield* store.get(USER, "ana", "youtube"))).points).toBe(1);
+    }).pipe(Effect.provide(layerMemory)),
   );
 });

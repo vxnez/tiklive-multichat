@@ -50,6 +50,15 @@ export class PointsStore extends Context.Service<
   {
     /** Adds the points this event is worth to its user, for this streamer. Never fails. */
     readonly record: (username: string, event: LiveEvent) => Effect.Effect<void>;
+    /**
+     * Adds the points a multichat (unified) event is worth, using the same settings. Used by
+     * the live simulation pipeline and other unified feeds; session TikTok events keep using
+     * `record`. Never fails.
+     */
+    readonly recordUnified: (
+      username: string,
+      event: import("@tiklive/contracts").UnifiedEvent,
+    ) => Effect.Effect<void>;
     /** One viewer's totals. None when the viewer has no points yet. */
     readonly get: (
       username: string,

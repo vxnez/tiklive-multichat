@@ -179,6 +179,14 @@ Hay dos integraciones independientes:
    `/ws/multichat` a todas las instancias abiertas del overlay, incluida la
    browser source de OBS.
 
+    Además, **Chat**, **Alertas**, **Objetivo** y **Ranking** tienen el
+    interruptor **Feed multichat (sin sesión)** (activado por defecto), que hace
+    que la URL —vista previa y Browser Source— use el feed unificado
+    `/ws/multichat` (`?multichat=1`) en lugar de la sesión de TikTok: reciben en
+    vivo los eventos multichat reales y las pruebas, sin necesidad de sesión
+    abierta. **Encuesta** y **Ruleta** ya funcionaban siempre sobre
+    `/ws/multichat`.
+
    La tarjeta **Vista previa del overlay** también ofrece **Iniciar prueba
    continua**: envía eventos simulados de TikTok, Twitch, Kick y YouTube con
    usuarios y mensajes realistas, regalos, follows, shares, suscripciones y
@@ -186,7 +194,16 @@ Hay dos integraciones independientes:
    **Rápido ~0.7s**) y detenerlo en cualquier momento; el indicador **EN VIVO**
    muestra cuántos eventos se han enviado. La prueba se detiene al cerrar o
    recargar el dashboard. Los botones individuales **Enviar evento de prueba**
-   siguen usando la sesión de TikTok abierta.
+   y la **prueba continua** recorren ahora el
+    **pipeline real** de multichat aunque no haya ninguna sesión ni conexión
+    activa: disparan las Reglas Unificadas (sonidos del soundboard, TTS Piper,
+    acciones de OBS), suman puntos de ranking, avanzan contadores, votan la
+    **encuesta activa** (la rotación envía votos numéricos cada dos pasos de
+    chat cuando hay encuesta abierta) y giran la **ruleta real** cada 12
+    eventos. Se reflejan en tiempo real en las 6 vistas previas y en cualquier
+    Browser Source, porque viajan por `/ws/multichat`. Para un preview aislado
+    (sin efectos ni historial) la API acepta `live: false`, y el botón Probar de
+    cada regla siempre simula en privado.
 
    Las pestañas **Encuesta** y **Ruleta** de la vista previa cargan datos de
    demostración con `?demo=1` cuando todavía no existe una encuesta o ruleta

@@ -1043,6 +1043,7 @@ function platformTagEl(platform, label) {
       platform: $("sim-platform").value,
       type: $("sim-type").value,
       isModerator: $("sim-moderator").checked,
+      live: true,
     };
     const username = text("sim-username");
     const displayName = text("sim-display");
@@ -1074,7 +1075,7 @@ function platformTagEl(platform, label) {
     const status = $("sim-status");
     const buttons = [$("sim-generate"), $("sim-burst")];
     buttons.forEach((button) => { button.disabled = true; });
-    status.textContent = "Generando eventos locales…";
+    status.textContent = "Generando eventos de prueba (pipeline real)…";
     const events = [];
     let matched = 0;
     let lastError = "";
@@ -3366,6 +3367,7 @@ function platformTagEl(platform, label) {
         { key: "joins", label: "Entradas", kind: "switch", def: false },
         { key: "gifts", label: "Regalos", kind: "switch", def: false },
         { key: "follows", label: "Follows", kind: "switch", def: false },
+        { key: "multichat", label: "Feed multichat (sin sesión)", kind: "switch", def: true, always: true },
       ],
     },
     {
@@ -3379,6 +3381,7 @@ function platformTagEl(platform, label) {
         { key: "follows", label: "Follows", kind: "switch", def: true },
         { key: "subs", label: "Suscripciones", kind: "switch", def: true },
         { key: "shares", label: "Shares", kind: "switch", def: true },
+        { key: "multichat", label: "Feed multichat (sin sesión)", kind: "switch", def: true, always: true },
       ],
     },
     {
@@ -3403,6 +3406,7 @@ function platformTagEl(platform, label) {
         },
         { key: "target", label: "Meta", kind: "number", def: 10000, min: 1, always: true },
         { key: "label", label: "Etiqueta", kind: "text", def: "", max: 60, placeholder: "Like goal" },
+        { key: "multichat", label: "Feed multichat (sin sesión)", kind: "switch", def: true, always: true },
       ],
     },
     {
@@ -3426,6 +3430,7 @@ function platformTagEl(platform, label) {
         { key: "limit", label: "Top (1-10)", kind: "number", def: 5, min: 1, max: 10 },
         { key: "title", label: "Título", kind: "text", def: "", max: 60, placeholder: "Top gifters" },
         { key: "id", label: "ID (varios paneles)", kind: "text", def: "default", max: 40 },
+        { key: "multichat", label: "Feed multichat (sin sesión)", kind: "switch", def: true, always: true },
       ],
     },
     {
@@ -3462,34 +3467,28 @@ function platformTagEl(platform, label) {
       ],
     },
   ];
-  const OBS_TEST_USER = {
-    userId: "0",
-    uniqueId: "test_user",
-    nickname: "Test User",
-    profilePictureUrl: "https://api.dicebear.com/9.x/thumbs/svg?seed=test",
-  };
+  // Test events now use the multichat simulator (POST /api/multichat/simulate, live pipeline):
+  // no open TikTok session required, and every event runs unified rules, sounds/TTS,
+  // points and the /ws/multichat broadcast that feeds the previews and OBS Browser Sources.
+  const OBS_TEST_USER = { username: "usuario_prueba", displayName: "Usuario de prueba" };
   const OBS_TEST_EVENTS = {
-    chat: { label: "Mensaje de chat", type: "chat", body: { comment: "This is a test message!", emotes: [] } },
-    gift: {
-      label: "Regalo",
-      type: "gift",
-      body: {
-        giftId: 5655,
-        giftName: "Rose",
-        giftImageUrl:
-          "https://p16-webcast.tiktokcdn.com/img/maliva/webcast-va/eba3a9bb85c33e017f3648eaf88d7189~tplv-obj.webp",
-        diamondCount: 1,
-        repeatCount: 5,
-        streaking: false,
-        totalDiamonds: 5,
-        groupId: "0",
-      },
-    },
-    follow: { label: "Follow", type: "follow", body: {} },
-    share: { label: "Share", type: "share", body: {} },
-    subscribe: { label: "Suscripción", type: "subscribe", body: { subMonth: 1 } },
-    like: { label: "Ráfaga de likes", type: "like", body: { likeCount: 10, totalLikeCount: 10 } },
+    chat: { label: "Mensaje de chat", body: { type: "chat", message: "¡Este es un mensaje de prueba! 🔥" } },
+    gift: { label: "Regalo", body: { type: "gift", giftName: "Rose", giftCoins: 1, giftCount: 5 } },
+    follow: { label: "Follow", body: { type: "follow" } },
+    share: { label: "Share", body: { type: "share" } },
+    subscribe: { label: "Suscripción", body: { type: "subscribe", months: 1 } },
+    like: { label: "Ráfaga de likes", body: { type: "like", count: 10, total: 10 } },
   };
+  const OBS_TEST_PLATFORMS = ["tiktok", "twitch", "kick", "youtube"];
+
+  /** Platform for single test events: the first connected one, TikTok as fallback. */
+  function simTestPlatform() {
+    const status = state.status || {};
+    for (const platform of OBS_TEST_PLATFORMS) {
+      if (status[platform] && status[platform].state === "connected") return platform;
+    }
+    return "tiktok";
+  }
 
   function overlayDefinition(id) {
     return OBS_OVERLAY_DEFS.find((item) => item.id === id);
@@ -3997,9 +3996,11 @@ function platformTagEl(platform, label) {
   }
 
   // ---------- Prueba continua del panel OBS ----------
-  // Drives POST /api/multichat/simulate with a rotating, realistic Spanish catalog.
-  // Individual test buttons keep using the TikTok session simulator so the chat
-  // overlay preview (which reads /ws) still receives events.
+  // Drives POST /api/multichat/simulate (live pipeline) with a rotating, realistic
+  // Spanish catalog: every event runs unified rules, sounds/TTS, points and reaches
+  // the six overlay previews and any OBS Browser Source over /ws/multichat. No open
+  // TikTok session is required. The cycle also votes on the active poll and spins
+  // the prize wheel periodically.
   const CONTINUOUS_SIM_PLATFORMS = [
     {
       platform: "tiktok",
@@ -4103,6 +4104,14 @@ function platformTagEl(platform, label) {
     return value === 3000 || value === 700 ? value : 1500;
   }
 
+  function continuousPollOptions() {
+    const poll = pollLive;
+    if (poll && poll.status === "open" && Array.isArray(poll.options) && poll.options.length > 0) {
+      return poll.options;
+    }
+    return null;
+  }
+
   function continuousSimPayload() {
     const platform = CONTINUOUS_SIM_PLATFORMS[continuousSimStep % CONTINUOUS_SIM_PLATFORMS.length];
     const type = CONTINUOUS_SIM_CYCLE[continuousSimStep % CONTINUOUS_SIM_CYCLE.length];
@@ -4112,9 +4121,16 @@ function platformTagEl(platform, label) {
       type,
       username: user.username,
       displayName: user.displayName,
+      live: true,
     };
     if (type === "chat") {
-      payload.message = continuousPick(CONTINUOUS_SIM_COMMENTS);
+      // Half of the chats vote on the active poll (the server turns matching messages
+      // into votes and broadcasts poll.update). Otherwise a normal Spanish comment.
+      const options = continuousPollOptions();
+      payload.message =
+        options !== null && continuousSimStep % 2 === 0
+          ? String(continuousPick(options).key)
+          : continuousPick(CONTINUOUS_SIM_COMMENTS);
       if (continuousSimStep % 13 === 0) payload.isModerator = true;
     } else if (type === "gift") {
       const gift = continuousPick(CONTINUOUS_SIM_GIFTS);
@@ -4153,6 +4169,23 @@ function platformTagEl(platform, label) {
     if (count) count.textContent = String(continuousSimCount);
   }
 
+  /**
+   * Keeps the wheel busy during the continuous test: a real spin when the wheel has
+   * segments (broadcasts `wheel.spin` to every overlay, OBS included), and a demo spin
+   * over postMessage while the preview shows the sample wheel.
+   */
+  async function continuousSpinWheel() {
+    try {
+      if (wheelRows.length > 0) {
+        await api("/api/wheel/spin", { method: "POST", body: {} });
+      } else if (state.obsPreviewOverlay === "wheel") {
+        requestWheelPreviewSpin();
+      }
+    } catch {
+      /* la prueba continúa; los ticks de eventos reportan sus propios errores */
+    }
+  }
+
   async function runContinuousSimTick() {
     if (continuousSimInFlight) return;
     continuousSimInFlight = true;
@@ -4163,6 +4196,7 @@ function platformTagEl(platform, label) {
       continuousSimCount += 1;
       continuousSimLastError = "";
       renderContinuousSimulation(true);
+      if (continuousSimCount % 12 === 0) void continuousSpinWheel();
     } catch (error) {
       if (generation !== continuousSimGeneration) return;
       const message = `Prueba continua: ${error?.message || error}`;
@@ -4186,7 +4220,7 @@ function platformTagEl(platform, label) {
     const rate = continuousSimRate();
     renderContinuousSimulation(true);
     setOverlayTestStatus(`Prueba continua activa: un evento cada ${(rate / 1000).toFixed(1)} s.`);
-    toast("Prueba continua iniciada. Los eventos aparecerán en el panel y en las reglas.", "ok");
+    toast("Prueba continua iniciada: pipeline real (reglas, sonidos/TTS, puntos) hacia los 6 overlays.", "ok");
     void runContinuousSimTick();
     continuousSimTimer = setInterval(() => void runContinuousSimTick(), rate);
   }
@@ -4213,24 +4247,25 @@ function platformTagEl(platform, label) {
   async function sendOverlayTestEvent(type) {
     const event = OBS_TEST_EVENTS[type];
     if (!event) return;
-    const username = overlayUsername();
-    if (!username) {
-      toast("Configura primero el usuario de TikTok en Ajustes.", "error");
-      return;
-    }
     setOverlayTestStatus(`Enviando prueba: ${event.label}…`);
     try {
-      await api(`/api/sessions/${encodeURIComponent(username)}/simulate`, {
+      const result = await api("/api/multichat/simulate", {
         method: "POST",
-        body: { ...event.body, type: event.type, user: OBS_TEST_USER, timestamp: Date.now() },
+        body: {
+          platform: simTestPlatform(),
+          username: OBS_TEST_USER.username,
+          displayName: OBS_TEST_USER.displayName,
+          live: true,
+          ...event.body,
+        },
       });
-      setOverlayTestStatus(`Evento de prueba enviado: ${event.label}.`);
-      toast(`Evento de prueba enviado: ${event.label}.`, "ok");
+      if (result && result.event) addEvents([result.event]);
+      recordRuleActions(result && result.actions, true);
+      const matched = result && result.matched ? ` Reglas disparadas: ${result.matched}.` : "";
+      setOverlayTestStatus(`Evento de prueba enviado: ${event.label}.${matched}`);
+      toast(`${event.label} enviado al pipeline real.${matched}`, "ok");
     } catch (error) {
-      const message =
-        error && error.status === 404
-          ? `No hay sesión abierta para @${username}. Ábrela antes de enviar pruebas.`
-          : `No se pudo enviar la prueba: ${error}`;
+      const message = `No se pudo enviar la prueba: ${error}`;
       setOverlayTestStatus(message);
       toast(message, "error");
     }

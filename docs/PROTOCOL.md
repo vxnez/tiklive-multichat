@@ -217,10 +217,20 @@ The body is limited to 4 KB. Invalid values return `400`, and a missing token re
 
 `POST /api/multichat/simulate` accepts a platform-aware body (`platform` is `tiktok`, `twitch`,
 `kick` or `youtube`) and supports chat, gifts, follows, shares, subscriptions, likes and the other
-unified event types. The OBS Studio tab uses this endpoint for its **continuous test mode**, which
-rotates simulated events across the four platforms and localizes gift names with
-`alertLanguage`. Simulated events are marked `simulated: true` and are never sent to the real
-platforms.
+unified event types. The OBS Studio tab uses this endpoint for its individual **Enviar evento de
+prueba** buttons and its **continuous test mode**, which rotates simulated events across the four
+platforms and localizes gift names with `alertLanguage`. Simulated events are marked
+`simulated: true` and are never sent to the real platforms.
+
+By default (`live: true`) a simulated event runs through the **real pipeline**, exactly like a
+connector event: it enters the hub history and is broadcast over `/ws/multichat` to every overlay
+(chat, alerts, goal, leaderboard, poll, wheel), it triggers unified rules with their real side
+effects (soundboard, Piper TTS respecting `ttsOnlySpanish` and `sanitizeTtsNickname`, OBS actions,
+webhooks, persisted rule counters and cooldowns), it casts votes on the active poll, and it earns
+viewer points via `PointsStore.recordUnified` for the configured TikTok username. Pass
+`live: false` — or any `ruleId` (the per-rule Test button) — for an isolated preview: the event is
+returned with the actions the rules *would* take, but nothing is persisted, broadcast or executed.
+This is an additive change to the multichat surface; `MULTICHAT_PROTOCOL_VERSION` stays at 1.
 
 ## Event types
 
