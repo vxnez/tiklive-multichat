@@ -188,6 +188,7 @@ function platformTagEl(platform, label) {
       });
       if (button.dataset.configTab === "actualizaciones") renderUpdates();
       else stopUpdatesPoll();
+      if (button.dataset.configTab === "audio") void refreshAudioDevices();
     });
   });
 
@@ -2505,6 +2506,102 @@ function platformTagEl(platform, label) {
       if (ok) status.textContent = "Reproduciendo en la app…";
       else playWebIntro();
     });
+  }
+
+  // ---------- Native output device (desktop app only) ----------
+  // The Rust player owns the WASAPI stream, so the output device can only be picked
+  // from the desktop app. In a browser there is no bridge: the browser chooses the
+  // device itself, so the panel explains that instead of pretending to control it.
+  const audioDeviceSelect = $("audio-device-select");
+  const audioDeviceRefresh = $("audio-device-refresh");
+  const audioDeviceTest = $("audio-device-test");
+  const audioDeviceStatus = $("audio-device-status");
+  const audioDeviceNote = $("audio-device-note");
+
+  function setAudioDeviceStatus(text, kind) {
+    if (!audioDeviceStatus) return;
+    audioDeviceStatus.hidden = !text;
+    audioDeviceStatus.dataset.state = kind || "";
+    audioDeviceStatus.textContent = text || "";
+  }
+
+  // `change.device` is the readable label of the output that is really open.
+  function describeAudioDevice(change) {
+    if (!change) return "Salida predeterminada del sistema";
+    const name = change.device || "Dispositivo";
+    return change.fellBack ? `${name} (no disponible, se usa el predeterminado)` : name;
+  }
+
+  // Fills the dropdown with the Windows output devices. The system default is always
+  // the first entry (the Rust side puts it there), so there is always a safe choice.
+  async function refreshAudioDevices() {
+    if (!IS_DESKTOP_APP || !audioDeviceSelect) return;
+    if (!window.__tikliveTauri?.invoke) return;
+    try {
+      const devices = await window.__tikliveTauri.invoke("audio_list_devices");
+      const list = Array.isArray(devices) ? devices : [];
+      const current = await window.__tikliveTauri.invoke("audio_selected_device");
+      audioDeviceSelect.replaceChildren(
+        ...list.map((device) => new Option(device.name || device.id, device.id)),
+      );
+      if (list.length) {
+        const selected = list.find((device) => device.id === current);
+        audioDeviceSelect.value = selected ? selected.id : list[0].id;
+      }
+      setAudioDeviceStatus(
+        list.length ? `${list.length} dispositivo(s) disponible(s).` : "No se encontraron dispositivos.",
+        "saved",
+      );
+    } catch (error) {
+      setAudioDeviceStatus(`No se pudieron enumerar los dispositivos: ${errorMessage(error)}`, "error");
+    }
+  }
+
+  // Applies the chosen output. The Rust side falls back to the system default when
+  // the device is gone, and says so in `fellBack`.
+  async function applyAudioDevice(deviceId) {
+    if (!IS_DESKTOP_APP || !window.__tikliveTauri?.invoke) return;
+    setAudioDeviceStatus("Cambiando la salida de audio…", "pending");
+    try {
+      const change = await window.__tikliveTauri.invoke("audio_set_device", { deviceName: deviceId });
+      setAudioDeviceStatus(`Salida activa: ${describeAudioDevice(change)}`, change?.fellBack ? "error" : "saved");
+    } catch (error) {
+      setAudioDeviceStatus(`No se pudo cambiar la salida: ${errorMessage(error)}`, "error");
+    }
+  }
+
+  async function testAudioOutput() {
+    if (!IS_DESKTOP_APP || !window.__tikliveTauri?.invoke) return;
+    setAudioDeviceStatus("Reproduciendo un tono de prueba…", "pending");
+    try {
+      await window.__tikliveTauri.invoke("audio_test_tone");
+      setAudioDeviceStatus("Tono de prueba enviado. Debería sonar en el dispositivo elegido.", "saved");
+    } catch (error) {
+      setAudioDeviceStatus(`No se pudo probar la salida: ${errorMessage(error)}`, "error");
+    }
+  }
+
+  if (IS_DESKTOP_APP) {
+    // The app controls the device, so the panel is fully usable here.
+    if (audioDeviceRefresh) audioDeviceRefresh.hidden = false;
+    if (audioDeviceTest) audioDeviceTest.hidden = false;
+    if (audioDeviceSelect) audioDeviceSelect.disabled = false;
+    audioDeviceSelect?.addEventListener("change", () => {
+      void applyAudioDevice(audioDeviceSelect.value);
+    });
+    audioDeviceRefresh?.addEventListener("click", () => {
+      void refreshAudioDevices();
+    });
+    audioDeviceTest?.addEventListener("click", () => {
+      void testAudioOutput();
+    });
+    void refreshAudioDevices();
+  } else if (audioDeviceNote) {
+    audioDeviceNote.textContent =
+      "En el navegador el audio lo reproduce el propio navegador, así que no hay dispositivo que elegir aquí. Instala la app de escritorio (TikLive Multichat.exe) para elegir la salida WASAPI y mandarla directa a OBS Studio.";
+    if (audioDeviceSelect) audioDeviceSelect.disabled = true;
+    if (audioDeviceRefresh) audioDeviceRefresh.hidden = true;
+    if (audioDeviceTest) audioDeviceTest.hidden = true;
   }
 
   async function loadMediaLibrary() {

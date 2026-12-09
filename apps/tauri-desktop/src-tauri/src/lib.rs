@@ -83,10 +83,20 @@ pub fn run() {
             audio::audio_resume,
             audio::audio_set_volume,
             audio::audio_status,
+            audio::audio_list_devices,
+            audio::audio_set_device,
+            audio::audio_test_tone,
+            audio::audio_selected_device,
         ])
         .setup(move |app| {
             let handle = app.handle().clone();
             build_tray(&handle);
+
+            // Reopen the output device remembered from the last run. The worker already
+            // holds the system default, so this only swaps the stream when the user had
+            // picked another device (a CABLE Input, for example).
+            let audio_state = app.state::<audio::NativeAudio>();
+            audio::restore_device(&handle, &audio_state);
 
             // Boot off the main thread: spawn the sidecar, wait for /api/health,
             // then open the dashboard window and sync the soundboard shortcuts.

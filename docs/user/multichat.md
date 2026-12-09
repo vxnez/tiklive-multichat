@@ -201,7 +201,73 @@ en inglés. Ambos ajustes se guardan con `PUT /api/multichat/settings/alerts`.
 
 ## 7. OBS Studio
 
-Hay dos integraciones independientes:
+Hay **dos rutas oficiales** para meter el audio de las alertas y el TTS en OBS. Las
+dos funcionan sin software extra: elige la que te convenga.
+
+### 7.1 Las dos rutas de audio en OBS
+
+#### Ruta A — Browser Source (cero software adicional)
+
+El reproductor de acciones (`/overlays/actions.html?app=1`) es una página normal
+que reproduce los sonidos y el TTS de las reglas.
+
+1. En OBS, pulsa **+** en **Fuentes** y elige **Navegador**.
+2. En **URL**, pega la URL del **Reproductor de acciones** que aparece en
+   **Configuración → Audio** del panel (por ejemplo
+   `http://127.0.0.1:8080/overlays/actions.html?app=1&visuals=0&obs=0`).
+3. En **Controlar audio mediante OBS**, activa la casilla.
+4. Acepta. El audio lo reproduce el propio navegador de OBS y entra en OBS como
+   una fuente normal, sin capturar nada de Windows.
+
+Ventajas: no instala nada y el audio ya entra mezclado en OBS. Inconveniente: el
+audio sale por el dispositivo de Windows que usa OBS, así que **no** puedes
+mandarlo a otra tarjeta o cable virtual.
+
+#### Ruta B — Dispositivo de salida propio en la app nativa (100 % Rust)
+
+El reproductor nativo de **TikLive Multichat.exe** reproduce por WASAPI, y su
+dispositivo de salida se elige desde la propia app.
+
+1. Instala [VB-Audio Virtual Cable](https://vb-audio.com/Cable/) (una sola vez) y
+   ten sus altavoces o auriculares como salida normal de Windows.
+2. En **Configuración → Audio → Dispositivo de salida de audio (App nativa)**,
+   elige **CABLE Input** (o cualquier otra salida: auriculares, otro cable, etc.).
+3. En OBS, pulsa **+** en **Fuentes** y elige **Captura de audio de aplicación**
+   o, mejor, un **Entrada de audio** apuntando a **CABLE Output** (la salida del
+   cable virtual).
+4. Acepta. Todo lo que suene en la app entra en OBS por esa entrada.
+
+Ventajas: el audio va **directo** a OBS, sin pasar por el mezclador de Windows y
+sin capturar la ventana de la app; la ruta es 100 % nativa de Rust. Inconveniente:
+requiere el cable virtual (gratuito) y una entrada de audio en OBS.
+
+En ambas rutas la app de escritorio es la que produce el sonido: no hace falta
+tener la ventana del panel visible.
+
+### 7.2 Elegir el dispositivo de salida de la app nativa
+
+En **Configuración → Audio → Dispositivo de salida de audio (App nativa)** puedes:
+
+- **Ver la lista de salidas.** La primera entrada es siempre **Predeterminado del
+  sistema**; las demás son las salidas de audio que expone Windows (auriculares,
+  `CABLE Input`, etc.).
+- **Actualizar dispositivos** si conectaste un cable virtual o un auricular
+  después de abrir la app.
+- **Probar salida**, que reproduce un tono corto por la salida elegida para
+  confirmar que suene donde quieres.
+
+El dispositivo se guarda en la configuración de la app, así que
+**TikLive Multichat.exe** lo recupera al arrancar. Si el dispositivo desaparece
+(lo desconectas o Windows lo renombra), la app **vuelve al predeterminado del
+sistema** en lugar de quedarse muda, y te lo indica en el panel.
+
+Esta sección solo aparece en la app de escritorio. En un navegador el audio lo
+reproduce el propio navegador, así que no hay dispositivo que elegir: ahí usa la
+**Ruta A**.
+
+### 7.3 Integraciones de OBS
+
+Además de las rutas de audio, hay dos integraciones independientes:
 
 1. **Overlays por navegador**: las URLs clásicas de chat, alertas, objetivo,
    ranking y acciones siguen funcionando como Browser Source. Están disponibles
@@ -255,7 +321,7 @@ La contraseña de OBS se guarda cifrada y no se muestra de vuelta. Sin conexión
 WebSocket, los overlays y el cambio de escena clásico por `window.obsstudio`
 siguen funcionando si el navegador de OBS está abierto.
 
-### 7.1 Capturar solo el audio de la app (sin audio de escritorio)
+### 7.4 Capturar solo el audio de la app (sin audio de escritorio)
 
 El TTS de Piper y el soundboard se reproducen desde **TikLive Multichat.exe**
 por WASAPI. Para que OBS reciba únicamente esos sonidos y no el audio del
