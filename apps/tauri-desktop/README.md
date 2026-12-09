@@ -70,6 +70,12 @@ Because the overlays are baked into `tiklive-server.exe`, no `examples/overlays`
 those locations. The data directory is passed explicitly by the shell (`--data-dir`, `%APPDATA%` for
 `app.tiklive.desktop`).
 
+The shell opens two webviews: the dashboard (`main`) and a hidden `player` that loads
+`/overlays/actions.html?app=1&visuals=0&obs=0`. The player is what turns rule TTS and sounds into audio;
+keep it alive. WebView2 autoplay is enabled for every webview by adding
+`--autoplay-policy=no-user-gesture-required` to `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`, and background
+timer/renderer throttling is disabled so the hidden player keeps playing.
+
 Prerequisites on Windows: Rust with the MSVC toolchain (Build Tools for Visual Studio, "Desktop development
 with C++") and the WebView2 runtime (bootstrapped by the installer).
 

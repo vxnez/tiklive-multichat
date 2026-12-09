@@ -9,7 +9,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { layer, PiperTts } from "./PiperTts.ts";
+import { layer, PiperTts, validateWavBytes } from "./PiperTts.ts";
 
 const VENDOR_PIPER = fileURLToPath(new URL("../../vendor/piper/piper/", import.meta.url));
 const VENDOR_VOICES = fileURLToPath(new URL("../../vendor/voices/", import.meta.url));
@@ -27,6 +27,19 @@ const voiceConfig = (dataset: string) =>
   });
 
 describe("PiperTts", () => {
+  it("rejects empty, truncated and non-WAV output", () => {
+    const header = new Uint8Array(44);
+    header.set(new TextEncoder().encode("RIFF"), 0);
+    header.set(new TextEncoder().encode("WAVE"), 8);
+    expect(validateWavBytes(header)).toBe(header);
+
+    expect(() => validateWavBytes(new Uint8Array(0))).toThrow(/empty or truncated/);
+    expect(() => validateWavBytes(new Uint8Array(10))).toThrow(/empty or truncated/);
+    const notWav = new Uint8Array(44);
+    notWav.set(new TextEncoder().encode("ID3!"), 0);
+    expect(() => validateWavBytes(notWav)).toThrow(/not a RIFF\/WAVE/);
+  });
+
   it.effect("lists voices from every folder and prefers the first one", () =>
     Effect.scoped(
       Effect.gen(function* () {

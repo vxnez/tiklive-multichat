@@ -1859,6 +1859,13 @@ describe("local TTS API", () => {
       const bytes = new Uint8Array(await res.arrayBuffer());
       expect(bytes.length).toBeGreaterThan(1000);
       expect(String.fromCharCode(...bytes.slice(0, 4))).toBe("RIFF");
+
+      // Sanitized to nothing: the endpoint refuses it instead of returning a silent file.
+      const blank = await fetch(
+        `${base.http}/api/tts/speak?voice=es_MX-claude-high&text=${encodeURIComponent("   ")}`,
+      );
+      expect(blank.status).toBe(400);
+      expect((await blank.json()) as Msg).toMatchObject({ error: expect.stringContaining("text") });
     });
   }, { timeout: 30_000 });
 });

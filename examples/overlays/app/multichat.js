@@ -1136,6 +1136,249 @@ function platformTagEl(platform, label) {
   });
   syncSimTypes();
 
+  // ---------- Local TTS playback (browser / `bun run dev`) ----------
+  // The installed desktop app plays rule speech in its hidden player webview. A normal
+  // browser has no such player, so the dashboard speaks the queue itself. `__tikliveTauri`
+  // only exists inside the desktop shell, which keeps both from playing at once.
+  const IS_DESKTOP_APP = Boolean(window.__tikliveTauri);
+  const ttsPlayer = {
+    queue: [],
+    playing: false,
+    pausedForGesture: false,
+    muted: false,
+    finish: null,
+    unlockBound: false,
+    lastError: "",
+    lastToastAt: 0,
+  };
+
+  function ttsReport(message) {
+    console.error("tiklive tts:", message);
+    if (ttsPlayer.lastError === message) return;
+    ttsPlayer.lastError = message;
+    const now = Date.now();
+    if (now - ttsPlayer.lastToastAt < 4000) return;
+    ttsPlayer.lastToastAt = now;
+    toast(message, "error");
+  }
+
+  function ttsRequireGesture() {
+    ttsPlayer.pausedForGesture = true;
+    ttsReport("El navegador bloqueó el audio. Haz clic o pulsa una tecla para activar la lectura TTS.");
+    ttsBindUnlock();
+  }
+
+  function ttsBindUnlock() {
+    if (ttsPlayer.unlockBound) return;
+    ttsPlayer.unlockBound = true;
+    const unlock = () => {
+      if (!ttsPlayer.pausedForGesture && !ttsPlayer.queue.length) return;
+      ttsPlayer.pausedForGesture = false;
+      ttsPlayer.lastError = "";
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) {
+          const context = new AudioCtx();
+          void context
+            .resume()
+            .then(() => {
+              const source = context.createBufferSource();
+              source.buffer = context.createBuffer(1, 1, 22050);
+              source.connect(context.destination);
+              source.start(0);
+              setTimeout(() => void context.close(), 100);
+            })
+            .catch(() => {});
+        }
+      } catch {
+        /* priming is best-effort */
+      }
+      if (!ttsPlayer.playing) void ttsPump();
+    };
+    document.addEventListener("pointerdown", unlock, { capture: true });
+    document.addEventListener("keydown", unlock, { capture: true });
+  }
+
+  async function ttsFindVoice(synth, name) {
+    if (!synth.getVoices().length) {
+      await new Promise((resolve) => {
+        let timer;
+        const done = () => {
+          clearTimeout(timer);
+          synth.removeEventListener("voiceschanged", done);
+          resolve();
+        };
+        timer = setTimeout(done, 1000);
+        synth.addEventListener("voiceschanged", done);
+      });
+    }
+    return synth.getVoices().find((voice) => voice.name === name);
+  }
+
+  function ttsEnqueueStep(step) {
+    if (IS_DESKTOP_APP) return;
+    if (!step || step.kind !== "speak" || ttsPlayer.muted) return;
+    const text = typeof step.text === "string" ? step.text.trim() : "";
+    if (!text) return;
+    ttsPlayer.queue.push({ ...step, text });
+    if (!ttsPlayer.playing && !ttsPlayer.pausedForGesture) void ttsPump();
+  }
+
+  function ttsStop() {
+    if (ttsPlayer.finish) ttsPlayer.finish();
+  }
+
+  function ttsControl(action) {
+    if (IS_DESKTOP_APP) return;
+    if (action === "mute") {
+      ttsPlayer.muted = true;
+      ttsPlayer.queue.length = 0;
+      ttsStop();
+    } else if (action === "unmute") {
+      ttsPlayer.muted = false;
+    } else if (action === "skip") {
+      ttsStop();
+    } else if (action === "clear") {
+      ttsPlayer.queue.length = 0;
+      ttsStop();
+    }
+  }
+
+  function ttsPiperError(url) {
+    void (async () => {
+      let message = "No se pudo reproducir la voz Piper. Revisa que el modelo esté instalado.";
+      try {
+        const response = await fetch(url, { cache: "no-store" });
+        if (!response.ok) {
+          const body = await response.text();
+          try {
+            const parsed = JSON.parse(body);
+            if (typeof parsed?.error === "string") message = `Piper TTS: ${parsed.error}`;
+          } catch {
+            if (body.trim()) message = `Piper TTS (${response.status}): ${body.trim()}`;
+          }
+        } else {
+          void response.body?.cancel();
+        }
+      } catch {
+        /* keep the generic message */
+      }
+      ttsReport(message);
+    })();
+  }
+
+  // One speak step at a time. `finish` ends it early when the queue is skipped, muted or cleared.
+  function ttsPlayStep(step) {
+    return new Promise((resolve) => {
+      let done = false;
+      let timer = null;
+      let teardown = () => {};
+      const finish = () => {
+        if (done) return;
+        done = true;
+        if (timer !== null) clearTimeout(timer);
+        teardown();
+        if (ttsPlayer.finish === finish) ttsPlayer.finish = null;
+        resolve();
+      };
+      ttsPlayer.finish = finish;
+
+      if (typeof step.voice === "string" && step.voice.startsWith("piper:")) {
+        const voice = step.voice.slice("piper:".length);
+        if (!voice) return finish();
+        const query = new URLSearchParams({
+          voice,
+          text: step.text,
+          rate: String(step.rate ?? 1),
+        });
+        const url = withToken(`/api/tts/speak?${query}`);
+        const audio = new Audio(url);
+        audio.volume = Math.min(1, Math.max(0, Number(step.volume ?? 1)));
+        timer = setTimeout(finish, Math.max(15000, step.text.length * 250));
+        audio.addEventListener("ended", finish, { once: true });
+        audio.addEventListener("error", () => {
+          ttsPiperError(url);
+          finish();
+        }, { once: true });
+        audio.play().catch((error) => {
+          if (error?.name === "NotAllowedError") {
+            ttsPlayer.queue.unshift(step);
+            ttsRequireGesture();
+          } else if (error?.name !== "AbortError") {
+            ttsReport(`No se pudo reproducir la voz Piper: ${error.message}`);
+          }
+          finish();
+        });
+        teardown = () => {
+          audio.pause();
+          audio.removeAttribute("src");
+          audio.load();
+        };
+        return;
+      }
+
+      const synth = window.speechSynthesis;
+      if (!synth || typeof SpeechSynthesisUtterance === "undefined") {
+        ttsReport("La síntesis de voz del sistema no está disponible en este navegador.");
+        return finish();
+      }
+      const utterance = new SpeechSynthesisUtterance(step.text);
+      utterance.rate = Math.min(2, Math.max(0.5, Number(step.rate ?? 1)));
+      utterance.pitch = Math.min(2, Math.max(0, Number(step.pitch ?? 1)));
+      utterance.volume = Math.min(1, Math.max(0, Number(step.volume ?? 1)));
+      timer = setTimeout(() => {
+        synth.cancel();
+        finish();
+      }, Math.max(5000, step.text.length * 120));
+      utterance.addEventListener("end", finish);
+      utterance.addEventListener("error", (event) => {
+        if (event.error === "not-allowed") {
+          ttsPlayer.queue.unshift(step);
+          ttsRequireGesture();
+        } else if (event.error !== "interrupted" && event.error !== "canceled") {
+          ttsReport(`La voz del sistema falló: ${event.error}`);
+        }
+        finish();
+      });
+      const begin = () => {
+        if (done) return;
+        try {
+          synth.speak(utterance);
+        } catch (error) {
+          ttsReport(`La voz del sistema falló: ${error.message}`);
+          finish();
+        }
+      };
+      if (step.voice) {
+        ttsFindVoice(synth, step.voice)
+          .then((voice) => {
+            if (voice) utterance.voice = voice;
+            begin();
+          })
+          .catch(begin);
+      } else {
+        begin();
+      }
+      teardown = () => synth.cancel();
+    });
+  }
+
+  async function ttsPump() {
+    if (ttsPlayer.playing) return;
+    ttsPlayer.playing = true;
+    try {
+      while (ttsPlayer.queue.length && !ttsPlayer.muted && !ttsPlayer.pausedForGesture) {
+        const step = ttsPlayer.queue.shift();
+        await ttsPlayStep(step);
+      }
+    } finally {
+      ttsPlayer.playing = false;
+      if (ttsPlayer.queue.length && !ttsPlayer.muted && !ttsPlayer.pausedForGesture) {
+        void ttsPump();
+      }
+    }
+  }
+
   // ---------- WebSocket ----------
   function connectWs() {
     if (state.ws && (state.ws.readyState === WebSocket.OPEN || state.ws.readyState === WebSocket.CONNECTING)) return;
@@ -1180,6 +1423,9 @@ function platformTagEl(platform, label) {
         recordRuleActions([payload], false);
         const first = payload.steps && payload.steps[0];
         toast(`Alerta «${payload.ruleName}» disparada${first ? `: ${first.kind}` : ""}.`, "ok");
+        for (const step of Array.isArray(payload.steps) ? payload.steps : []) ttsEnqueueStep(step);
+      } else if (payload.type === "overlay.control") {
+        if (payload.target === "tts") ttsControl(payload.action);
       } else if (payload.type === "soundboard.play") {
         flashPad(payload.padId);
       } else if (payload.type === "poll.update") {
@@ -2338,6 +2584,18 @@ function platformTagEl(platform, label) {
     }
   }
 
+  // Prefer a bundled Piper voice matching the dashboard language, so the built-in TTS
+  // rule produces real WAV audio instead of depending on the system voices.
+  function defaultTtsVoice() {
+    if (!state.piperAvailable || !state.piperVoices.length) return "";
+    const language = state.settings?.alertLanguage === "en" ? "en" : "es";
+    const voice =
+      state.piperVoices.find((item) => String(item.language || "").toLowerCase().startsWith(language)) ||
+      state.piperVoices.find((item) => String(item.language || "").toLowerCase().startsWith("es")) ||
+      state.piperVoices[0];
+    return voice ? `piper:${voice.id}` : "";
+  }
+
   async function installTemplate(key) {
     const template = RULE_TEMPLATES[key];
     if (!template) return;
@@ -2362,13 +2620,22 @@ function platformTagEl(platform, label) {
               : event.supportedPlatforms[0];
           })()]
         : [event.compatibility];
+    const speak = {
+      kind: "speak",
+      text: state.settings?.alertLanguage === "en" ? template.textEn : template.text,
+      rate: 1,
+      pitch: 1,
+      volume: 1,
+    };
+    const voice = defaultTtsVoice();
+    if (voice) speak.voice = voice;
     const rule = {
       id: `rule-tpl-${key}-${Date.now().toString(36)}`,
       name,
       enabled: true,
       platforms,
       trigger: { types: [template.type] },
-      steps: [{ kind: "speak", text: state.settings?.alertLanguage === "en" ? template.textEn : template.text, rate: 1, pitch: 1, volume: 1 }],
+      steps: [speak],
     };
     if (await saveRuleList([...state.rules.rules, rule])) {
       toast(`Plantilla «${name}» instalada. Puedes editarla o desactivarla.`, "ok");
@@ -5629,6 +5896,7 @@ function platformTagEl(platform, label) {
     await loadRules();
     await loadInteractivity();
     resetRuleForm();
+    ttsBindUnlock();
     connectWs();
     fillTtsSettings();
     wireTtsForm();

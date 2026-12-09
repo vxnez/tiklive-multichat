@@ -165,10 +165,13 @@ La sección **Alertas y eventos** permite crear reglas unificadas con:
 - Sonido de entrada opcional por regla, reproducido completo antes de las
   acciones y del TTS.
 
-La ventana de la app (WebView2) reproduce sonidos y TTS. También se conecta a
-`/ws/multichat` para recibir las acciones de TikTok y Twitch, además del `/ws`
-original que sigue entregando las acciones TikTok. Los overlays de OBS pueden
-usar el mismo reproductor o el overlay de alertas.
+La app de escritorio abre, junto al panel, un reproductor oculto (WebView2) que
+ejecuta los sonidos y el TTS de las reglas; el panel solo muestra el estado de la
+cola. También se conecta a `/ws/multichat` para recibir las acciones de TikTok,
+Twitch, Kick y YouTube, además del `/ws` original que sigue entregando las
+acciones TikTok. Los overlays de OBS pueden usar el mismo reproductor o el
+overlay de alertas. En `bun run dev` el propio panel reproduce el TTS: usa Piper
+si la regla tiene una voz `piper:...`, o la voz del sistema si no la tiene.
 
 Los medios se guardan en la carpeta de datos de la app. Las URLs aceptadas son
 `/media/...` o `http(s)://...`.
