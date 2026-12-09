@@ -834,6 +834,8 @@ function playerView() {
     connected: !offline && player?.connected === true,
     playing: typeof player?.playing === "string" ? player.playing : null,
     queued: Number(player?.queued) || 0,
+    // Exact native-audio error reported by the player (empty when the native path works).
+    error: typeof player?.error === "string" && player.error ? player.error : null,
   };
 }
 
@@ -951,6 +953,7 @@ function playerPanel() {
     el("div", { class: "player-now-actions" }, skip, clear),
   );
   const offline = el("div", { class: "hint", hidden: true }, "Sound player offline");
+  const audioError = el("div", { class: "hint", hidden: true });
 
   const renderAudio = (a) => {
     toggle.setAttribute("aria-checked", String(a.enabled));
@@ -960,6 +963,8 @@ function playerPanel() {
   };
   const renderPlayer = (v) => {
     offline.hidden = !v.offline;
+    audioError.hidden = !v.error;
+    if (v.error) audioError.textContent = `⚠ ${v.error}`;
     const busy = !v.offline && Boolean(v.playing || v.queued > 0);
     now.hidden = !busy;
     if (busy) {
@@ -985,6 +990,7 @@ function playerPanel() {
     el("div", { class: "player-row" }, speaker, volume, toggle),
     now,
     offline,
+    audioError,
   );
 }
 
