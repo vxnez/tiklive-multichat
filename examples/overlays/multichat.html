@@ -540,6 +540,12 @@
             ></span>
             <span>Inicio</span>
           </button>
+          <button class="nav-item" data-view="hud" type="button">
+            <span class="nav-badge tone-violet"
+              ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-monitor"></use></svg
+            ></span>
+            <span>HUD Flotante</span>
+          </button>
           <button class="nav-item" data-view="chat" type="button">
             <span class="nav-badge tone-azure"
               ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-chat"></use></svg
@@ -837,6 +843,200 @@
                   <div class="issue-list" id="home-issues"><p class="empty">Todo en orden.</p></div>
                 </article>
               </div>
+            </div>
+          </section>
+
+          <!-- ============ HUD FLOTANTE ============ -->
+          <section class="view" data-panel="hud">
+            <div class="grid grid-2 wide-left">
+              <div class="stack">
+                <article class="card">
+                  <div class="card-head">
+                    <span class="module-badge tone-violet"
+                      ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-monitor"></use></svg
+                    ></span>
+                    <h2>HUD flotante</h2>
+                    <span class="badge" id="hud-state-badge">Inactivo</span>
+                  </div>
+                  <p class="card-note" id="hud-status" aria-live="polite">
+                    Ventana flotante y transparente con el feed y los espectadores en vivo. Se controla desde
+                    la app de escritorio.
+                  </p>
+                  <div class="form">
+                    <label class="check">
+                      <span class="switch"><input type="checkbox" id="hud-visible" /><span></span></span>
+                      <span>Activar HUD flotante</span>
+                    </label>
+                    <label class="check">
+                      <span class="switch"><input type="checkbox" id="hud-auto-show" /><span></span></span>
+                      <span>Mostrar automáticamente al minimizar</span>
+                    </label>
+                    <label class="check">
+                      <span class="switch"
+                        ><input type="checkbox" id="hud-always-on-top" /><span></span
+                      ></span>
+                      <span>Siempre encima (<code>always-on-top</code>)</span>
+                    </label>
+                    <label class="check">
+                      <span class="switch"
+                        ><input type="checkbox" id="hud-click-through" /><span></span
+                      ></span>
+                      <span>Modo transparente sin clics (<code>click-through</code>)</span>
+                    </label>
+                  </div>
+                  <div class="card-actions wrap">
+                    <button class="btn btn-primary" id="hud-save" type="button">
+                      Actualizar configuración
+                    </button>
+                    <button class="btn" id="hud-refresh" type="button">Refrescar HUD</button>
+                    <button class="btn" id="hud-restart" type="button">Reiniciar HUD</button>
+                    <button class="btn btn-danger" id="hud-reset" type="button">
+                      Restaurar predeterminados
+                    </button>
+                  </div>
+                </article>
+
+                <article class="card">
+                  <div class="card-head">
+                    <span class="module-badge tone-azure"
+                      ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-grid"></use></svg
+                    ></span>
+                    <h2>Posición y tamaño</h2>
+                  </div>
+                  <div class="form">
+                    <label
+                      >Esquina rápida
+                      <span
+                        class="segmented"
+                        id="hud-position-preset"
+                        role="group"
+                        aria-label="Posición rápida"
+                      >
+                        <button data-hud-preset="topleft" type="button">Superior izquierda</button>
+                        <button data-hud-preset="topright" type="button">Superior derecha</button>
+                        <button data-hud-preset="bottomleft" type="button">Inferior izquierda</button>
+                        <button data-hud-preset="bottomright" type="button">Inferior derecha</button>
+                      </span>
+                    </label>
+                    <div class="form-row">
+                      <label>X<input id="hud-x" type="number" min="0" step="1" /></label>
+                      <label>Y<input id="hud-y" type="number" min="0" step="1" /></label>
+                    </div>
+                    <div class="form-row">
+                      <label>Ancho<input id="hud-width" type="number" min="200" step="1" /></label>
+                      <label>Alto<input id="hud-height" type="number" min="120" step="1" /></label>
+                    </div>
+                    <label
+                      >Opacidad de fondo (Smoked Water Glass)
+                      <input id="hud-opacity" type="range" min="0.05" max="1" step="0.05" />
+                    </label>
+                    <p class="form-note">Opacidad actual: <strong id="hud-opacity-value">85 %</strong></p>
+                  </div>
+                </article>
+              </div>
+
+              <div class="stack">
+                <article class="card">
+                  <div class="card-head">
+                    <span class="module-badge tone-amber"
+                      ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-tags"></use></svg
+                    ></span>
+                    <h2>Contenido visible en el HUD</h2>
+                  </div>
+                  <div class="form">
+                    <label class="check">
+                      <span class="switch"
+                        ><input type="checkbox" id="hud-filter-viewers" /><span></span
+                      ></span>
+                      <span>Espectadores por plataforma</span>
+                    </label>
+                    <label class="check">
+                      <span class="switch"><input type="checkbox" id="hud-filter-chat" /><span></span></span>
+                      <span>Mensajes de chat</span>
+                    </label>
+                    <label class="check">
+                      <span class="switch"><input type="checkbox" id="hud-filter-gifts" /><span></span></span>
+                      <span>Regalos</span>
+                    </label>
+                    <label class="check">
+                      <span class="switch"
+                        ><input type="checkbox" id="hud-filter-follows" /><span></span
+                      ></span>
+                      <span>Follows</span>
+                    </label>
+                    <label class="check">
+                      <span class="switch"
+                        ><input type="checkbox" id="hud-filter-subscriptions" /><span></span
+                      ></span>
+                      <span>Suscripciones</span>
+                    </label>
+                    <label class="check">
+                      <span class="switch"
+                        ><input type="checkbox" id="hud-filter-shares" /><span></span
+                      ></span>
+                      <span>Compartidos</span>
+                    </label>
+                    <label class="check">
+                      <span class="switch"
+                        ><input type="checkbox" id="hud-filter-special" /><span></span
+                      ></span>
+                      <span>Eventos especiales</span>
+                    </label>
+                  </div>
+                </article>
+              </div>
+
+              <article class="card hud-span-all">
+                <div class="card-head">
+                  <span class="module-badge tone-slate"
+                    ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-code"></use></svg
+                  ></span>
+                  <h2>Personalización avanzada (HTML / CSS / JavaScript)</h2>
+                  <button class="btn btn-small" id="hud-restore-template" type="button">
+                    Restaurar plantilla base
+                  </button>
+                </div>
+                <p class="card-note">
+                  El HTML se inserta dentro del HUD, el CSS se aplica al overlay y el JavaScript se ejecuta de
+                  forma aislada (un error nunca rompe la conexión en vivo). Pulsa «Actualizar configuración»
+                  para aplicarlo en caliente.
+                </p>
+                <span
+                  class="segmented hud-code-tabs"
+                  id="hud-code-tabs"
+                  role="group"
+                  aria-label="Personalización"
+                >
+                  <button class="is-active" data-hud-code="html" type="button">HTML personalizado</button>
+                  <button data-hud-code="css" type="button">CSS personalizado</button>
+                  <button data-hud-code="js" type="button">JavaScript personalizado</button>
+                </span>
+                <div class="hud-code-panels">
+                  <textarea
+                    class="hud-code"
+                    id="hud-custom-html"
+                    rows="10"
+                    spellcheck="false"
+                    aria-label="HTML personalizado"
+                  ></textarea>
+                  <textarea
+                    class="hud-code"
+                    id="hud-custom-css"
+                    rows="10"
+                    spellcheck="false"
+                    aria-label="CSS personalizado"
+                    hidden
+                  ></textarea>
+                  <textarea
+                    class="hud-code"
+                    id="hud-custom-js"
+                    rows="10"
+                    spellcheck="false"
+                    aria-label="JavaScript personalizado"
+                    hidden
+                  ></textarea>
+                </div>
+              </article>
             </div>
           </section>
 

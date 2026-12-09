@@ -209,6 +209,34 @@ OBS setup tips:
 In a normal browser tab, the browser may block sound until you click the page. A **Click to enable sound** button
 appears when that happens. OBS doesn't need it.
 
+## Floating HUD: `/overlays/hud.html`
+
+A small, transparent, always-on-top window that shows the viewer count per platform and the live feed while you
+multitask. It only runs in the desktop app: the app opens it as the `hud-overlay` window, and the tray menu can
+show or hide it.
+
+You configure it from the dashboard, in the sidebar section **HUD Flotante** (between **Inicio** and **Multichat**):
+
+- **Switches:** activate the floating HUD, show it automatically when the main window is minimized, keep it always
+  on top, and turn on click-through mode (the window stops catching the mouse, so you can click the apps behind it).
+- **Position and size:** pick a corner (top left, top right, bottom left, bottom right) or type the `X`, `Y`, `Width`
+  and `Height` values, and set the background opacity (the Smoked Water Glass look).
+- **Content filters:** choose what the HUD shows: viewers per platform, chat messages, gifts, follows,
+  subscriptions, shares and special events.
+- **Custom HTML, CSS and JavaScript:** three editors for the HUD's structure, styles and logic. The custom HTML is
+  injected into the HUD, the custom CSS is added as a stylesheet, and the custom JavaScript runs isolated, so a
+  mistake can't break the live connection or the viewer counters. The code can use `window.hudApi` (`config`,
+  `viewers`, `feed` and `onEvent(handler)`). **Restaurar plantilla base** puts the starter template back in the
+  three editors.
+
+The buttons at the bottom of the section keep the window healthy:
+
+- **Actualizar configuración** saves the configuration to disk (`hud-config.json`, in the app's config folder) and
+  applies it to the open HUD right away.
+- **Refrescar HUD** reloads the HUD's webview, keeping its position and size.
+- **Reiniciar HUD** closes the window and opens a fresh one, which recovers a suspended or clipped overlay.
+- **Restaurar predeterminados** resets every option to its default.
+
 ## Dashboard: `/`
 
 The first time you open the dashboard, it asks for your TikTok username. tiklive saves it in this browser, so

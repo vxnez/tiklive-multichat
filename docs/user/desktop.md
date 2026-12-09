@@ -62,6 +62,13 @@ your chat in the middle, and gifts on the right. Likes, joins and other noise st
 tiklive doesn't log in to TikTok, so it can't delete comments or block people. Do that in TikTok LIVE Studio or the
 TikTok app, or ask a moderator.
 
+## Floating HUD
+
+The app can open a small transparent window that stays on top while you work in another app. It shows the viewer
+count per platform and the live feed, and it can appear automatically when you minimize the main window. You set
+it up in the dashboard, in the sidebar section **HUD Flotante**, and the section also has the buttons to refresh
+or restart the window. See [overlays.md](./overlays.md#floating-hud-overlayshudhtml) for the options.
+
 ## Using it with OBS
 
 The app serves the same dashboard and overlays as the command-line server, at http://127.0.0.1:8090/. Use the
