@@ -6,6 +6,7 @@
 
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use tauri::Manager;
@@ -43,19 +44,261 @@ fn configure_no_console(command: &mut Command) {
     let _ = command;
 }
 
-/// Starts the sidecar process. Never shows a console window on Windows.
-pub fn start(app: &tauri::AppHandle, port: u16, data_dir: &Path) -> Result<Child, String> {
+/// Port range for automatic fallback when the preferred port is busy.
+const PORT_RANGE_START: u16 = 8090;
+const PORT_RANGE_END: u16 = 8099;
+
+/// State shared between the boot thread and Tauri commands for server boot diagnostics.
+#[derive(Clone, Default)]
+pub struct ServerBootState {
+    /// The port the server actually bound to (after fallback), or 0 if not yet known.
+    port: Arc<Mutex<Option<u16>>>,
+    /// Last error message from the sidecar process, if any.
+    error: Arc<Mutex<Option<String>>>,
+    /// Captured stdout/stderr from the sidecar (last 5000 chars).
+    output: Arc<Mutex<String>>,
+    /// Whether the health check has passed.
+    healthy: Arc<Mutex<bool>>,
+    /// Whether the sidecar process has exited.
+    exited: Arc<Mutex<bool>>,
+    /// Exit code of the sidecar process, if exited.
+    exit_code: Arc<Mutex<Option<i32>>>,
+}
+
+impl ServerBootState {
+    pub fn new() -> Self {
+        Self {
+            port: Arc::new(Mutex::new(None)),
+            error: Arc::new(Mutex::new(None)),
+            output: Arc::new(Mutex::new(String::new())),
+            healthy: Arc::new(Mutex::new(false)),
+            exited: Arc::new(Mutex::new(false)),
+            exit_code: Arc::new(Mutex::new(None)),
+        }
+    }
+
+    pub fn set_port(&self, port: u16) {
+        if let Ok(mut p) = self.port.lock() {
+            *p = Some(port);
+        }
+    }
+
+    pub fn get_port(&self) -> Option<u16> {
+        self.port.lock().ok().and_then(|p| *p)
+    }
+
+    pub fn set_error(&self, error: String) {
+        if let Ok(mut e) = self.error.lock() {
+            *e = Some(error);
+        }
+    }
+
+    pub fn get_error(&self) -> Option<String> {
+        self.error.lock().ok().and_then(|e| e.clone())
+    }
+
+    pub fn clear_error(&self) {
+        if let Ok(mut e) = self.error.lock() {
+            *e = None;
+        }
+    }
+
+    pub fn clear_port(&self) {
+        if let Ok(mut p) = self.port.lock() {
+            *p = None;
+        }
+    }
+
+    pub fn set_healthy_direct(&self, healthy: bool) {
+        if let Ok(mut h) = self.healthy.lock() {
+            *h = healthy;
+        }
+    }
+
+    pub fn set_exited_direct(&self, exited: bool) {
+        if let Ok(mut e) = self.exited.lock() {
+            *e = exited;
+        }
+    }
+
+    pub fn set_exit_code_direct(&self, code: Option<i32>) {
+        if let Ok(mut c) = self.exit_code.lock() {
+            *c = code;
+        }
+    }
+
+    pub fn clear_output(&self) {
+        if let Ok(mut o) = self.output.lock() {
+            o.clear();
+        }
+    }
+
+    pub fn append_output(&self, line: &str) {
+        if let Ok(mut o) = self.output.lock() {
+            o.push_str(line);
+            o.push('\n');
+            // Keep only last 5000 chars
+            if o.len() > 5000 {
+                let excess = o.len() - 5000;
+                o.drain(0..excess);
+            }
+        }
+    }
+
+    pub fn get_output(&self) -> String {
+        self.output.lock().map(|o| o.clone()).unwrap_or_default()
+    }
+
+    pub fn set_healthy(&self, healthy: bool) {
+        if let Ok(mut h) = self.healthy.lock() {
+            *h = healthy;
+        }
+    }
+
+    pub fn is_healthy(&self) -> bool {
+        self.healthy.lock().map(|h| *h).unwrap_or(false)
+    }
+
+    pub fn set_exited(&self, exit_code: Option<i32>) {
+        if let Ok(mut e) = self.exited.lock() {
+            *e = true;
+        }
+        if let Ok(mut c) = self.exit_code.lock() {
+            *c = exit_code;
+        }
+    }
+
+    pub fn has_exited(&self) -> bool {
+        self.exited.lock().map(|e| *e).unwrap_or(false)
+    }
+
+    pub fn get_exit_code(&self) -> Option<i32> {
+        self.exit_code.lock().ok().and_then(|c| *c)
+    }
+}
+
+/// Starts the sidecar process with automatic port fallback.
+/// Returns the actual port the server bound to.
+pub fn start_with_fallback(
+    app: &tauri::AppHandle,
+    preferred_port: u16,
+    data_dir: &Path,
+    boot_state: &ServerBootState,
+) -> Result<(Child, u16), String> {
+    let mut last_error = String::new();
+
+    for port in preferred_port..=PORT_RANGE_END {
+        boot_state.append_output(&format!("Intentando puerto {port}..."));
+        
+        match try_start_on_port(app, port, data_dir, boot_state) {
+            Ok(child) => {
+                boot_state.set_port(port);
+                boot_state.append_output(&format!("Servidor iniciado en puerto {port}"));
+                return Ok((child, port));
+            }
+            Err(e) => {
+                last_error = e;
+                boot_state.append_output(&format!("Puerto {port} falló: {last_error}"));
+                
+                // Check if it's an "address already in use" error
+                if last_error.contains("EADDRINUSE") 
+                    || last_error.contains("address already in use")
+                    || last_error.contains("puerto") && last_error.contains("en uso")
+                    || last_error.contains("port") && last_error.contains("in use") {
+                    boot_state.append_output(&format!("Puerto {port} ocupado, probando siguiente..."));
+                    continue;
+                }
+                
+                // For other errors, don't try other ports
+                boot_state.set_error(last_error.clone());
+                return Err(last_error);
+            }
+        }
+    }
+
+    let final_error = format!("No se pudo iniciar el servidor: todos los puertos {PORT_RANGE_START}-{PORT_RANGE_END} están ocupados. Último error: {last_error}");
+    boot_state.set_error(final_error.clone());
+    Err(final_error)
+}
+
+fn try_start_on_port(
+    app: &tauri::AppHandle,
+    port: u16,
+    data_dir: &Path,
+    boot_state: &ServerBootState,
+) -> Result<Child, String> {
     let mut command = resolve_command(app, port, data_dir)?;
     configure_no_console(&mut command);
+    
+    // Capture stdout and stderr for diagnostics
     command
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        // Keep stderr attached in dev (console visible); in packaged builds there is no
-        // console and the writes are simply discarded.
-        .stderr(Stdio::inherit());
-    command
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+
+    let mut child = command
         .spawn()
-        .map_err(|e| format!("could not launch the tiklive server sidecar: {e}"))
+        .map_err(|e| format!("could not launch the tiklive server sidecar: {e}"))?;
+
+    // Capture stdout in background
+    if let Some(stdout) = child.stdout.take() {
+        let boot_state = boot_state.clone();
+        std::thread::spawn(move || {
+            use std::io::{BufRead, BufReader};
+            let reader = BufReader::new(stdout);
+            for line in reader.lines() {
+                if let Ok(line) = line {
+                    boot_state.append_output(&format!("[stdout] {line}"));
+                }
+            }
+        });
+    }
+
+    // Capture stderr in background
+    if let Some(stderr) = child.stderr.take() {
+        let boot_state = boot_state.clone();
+        std::thread::spawn(move || {
+            use std::io::{BufRead, BufReader};
+            let reader = BufReader::new(stderr);
+            for line in reader.lines() {
+                if let Ok(line) = line {
+                    boot_state.append_output(&format!("[stderr] {line}"));
+                }
+            }
+        });
+    }
+
+    // Give it a moment to fail fast if port is in use
+    std::thread::sleep(Duration::from_millis(500));
+
+    // Check if process already exited
+    match child.try_wait() {
+        Ok(Some(exit_status)) => {
+            let code = exit_status.code();
+            boot_state.set_exited(code);
+            return Err(format!(
+                "sidecar exited immediately with code {:?}",
+                code
+            ));
+        }
+        Ok(None) => {
+            // Still running, good
+        }
+        Err(e) => {
+            return Err(format!("failed to check sidecar status: {e}"));
+        }
+    }
+
+    Ok(child)
+}
+
+/// Starts the sidecar process. Never shows a console window on Windows.
+/// Kept for backward compatibility - uses start_with_fallback internally.
+pub fn start(app: &tauri::AppHandle, port: u16, data_dir: &Path) -> Result<Child, String> {
+    // This is the old signature; we can't return the actual port here.
+    // Use start_with_fallback for new code.
+    let boot_state = ServerBootState::new();
+    start_with_fallback(app, port, data_dir, &boot_state).map(|(child, _)| child)
 }
 
 fn resolve_command(app: &tauri::AppHandle, port: u16, data_dir: &Path) -> Result<Command, String> {

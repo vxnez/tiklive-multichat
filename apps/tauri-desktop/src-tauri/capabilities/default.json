@@ -37,9 +37,6 @@
     "global-shortcut:allow-register",
     "global-shortcut:allow-unregister",
     "global-shortcut:allow-is-registered",
-    "core:app:allow-exit",
-    "get_server_boot_status",
-    "get_server_port",
-    "retry_server_start"
+    "core:app:allow-exit"
   ]
 }
