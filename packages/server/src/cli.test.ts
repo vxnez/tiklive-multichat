@@ -253,4 +253,40 @@ describe("parseCli", () => {
       });
     });
   });
+
+  it("accepts port 0 as an ephemeral port", () => {
+    withTiklivePortEnv(undefined, () => {
+      withPortEnv(undefined, () => {
+        expect(parseCli(["--port", "0"]).port).toBe(0);
+      });
+    });
+  });
+
+  it("accepts an ephemeral port from the environment", () => {
+    withTiklivePortEnv("0", () => {
+      withPortEnv("9000", () => {
+        expect(parseCli([]).port).toBe(0);
+      });
+    });
+  });
+
+  it("exits 1 for a port that is not a number", () => {
+    withTiklivePortEnv(undefined, () => {
+      withPortEnv(undefined, () => {
+        const result = captureExit(() => parseCli(["--port", "abc"]));
+        expect(result.code).toBe(1);
+        expect(result.errors).toEqual([
+          'error: invalid port "abc". Use a number between 0 and 65535 (0 picks a free port).',
+        ]);
+      });
+    });
+  });
+
+  it("exits 1 for a port out of range", () => {
+    withTiklivePortEnv(undefined, () => {
+      withPortEnv(undefined, () => {
+        expect(captureExit(() => parseCli(["--port", "70000"])).code).toBe(1);
+      });
+    });
+  });
 });

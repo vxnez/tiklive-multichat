@@ -174,18 +174,22 @@
           return { enabled: true, volume: 1 };
         }
       }
-      // Local playback setting: whether web audio fallback plays in browser/OBS sources
-      // when native audio is available. Controlled from the dashboard's Audio settings.
+      // Local playback setting: which route plays the audio. Controlled from the
+      // dashboard's Audio settings. In the desktop app the native (WASAPI) route wins and
+      // this window stays silent, so the same sound never plays in two processes; with the
+      // toggle off this window (browser/OBS source) plays it instead.
       const LOCAL_PLAYBACK_KEY = "tiklive.localPlayback";
       function readLocalPlaybackEnabled() {
         try {
           const saved = localStorage.getItem(LOCAL_PLAYBACK_KEY);
-          return saved === null ? true : saved === "true";
+          // Default: the desktop app plays through WASAPI and this window stays silent;
+          // a browser or OBS source has no native route, so it plays locally.
+          if (saved === null) return !nativeAudio;
+          return saved === "true";
         } catch {
-          return true;
+          return !nativeAudio;
         }
       }
-      let localPlaybackEnabled = readLocalPlaybackEnabled();
       // Listen for changes from the dashboard
       window.addEventListener("storage", (e) => {
         if (e.key === LOCAL_PLAYBACK_KEY) localPlaybackEnabled = readLocalPlaybackEnabled();
@@ -228,6 +232,8 @@
       // A plain browser/OBS source has no bridge and keeps using HTMLAudio.
       const nativeBridge = window.__tikliveTauri;
       const nativeAudio = Boolean(nativeBridge && typeof nativeBridge.invoke === "function");
+      // The route this window uses: native (WASAPI) or local (this window).
+      let localPlaybackEnabled = readLocalPlaybackEnabled();
       function nativeInvoke(command, args) {
         return nativeBridge.invoke(command, args).catch((error) => {
           reportError(String(error?.message ?? error));
@@ -283,6 +289,12 @@
       }
       function syncNativeVolume() {
         if (nativeAudio) void nativeInvoke("audio_set_volume", { volume: appAudio.volume });
+      }
+      // Single audio route: the desktop app plays through WASAPI and this window stays
+      // silent, or the toggle sends everything to this window (browser/OBS source).
+      // Exactly one of them plays, so the audio is never duplicated.
+      function useNativeRoute() {
+        return nativeAudio && !localPlaybackEnabled;
       }
 
       // Only same-origin /media/ paths and http(s) URLs may play. Anything else is skipped.
@@ -399,7 +411,7 @@
       function playSound(step, finish, signal) {
         const url = safeUrl(step.url);
         if (!url) return finish();
-        if (!nativeAudio) {
+        if (!useNativeRoute()) {
           return playWebSound(url, step.volume, finish);
         }
         // The native queue is FIFO; we wait for the worker to actually queue the track
@@ -408,8 +420,8 @@
         let stop = null;
         void nativePlay(url, step.volume).then((ok) => {
           if (ok) return finish();
-          // Only fall back to web audio if local playback is enabled
-          if (!signal.aborted && localPlaybackEnabled) stop = playWebSound(url, step.volume, finish);
+          // The native route failed: this window takes over, so the action is never silent.
+          if (!signal.aborted) stop = playWebSound(url, step.volume, finish);
         });
         return () => {
           if (stop) stop();
@@ -435,11 +447,12 @@
           media = document.createElement("video");
           media.playsInline = true;
           media.autoplay = true;
-          // In the desktop app with native audio, mute the video element to avoid
+          // In the desktop app with the native route, mute the video element to avoid
           // duplicate audio (WebView2 vs WASAPI). The audio track should be played
           // as a separate sound step via the native queue.
-          media.muted = nativeAudio;
-          media.volume = nativeAudio ? 0 : level(step.volume);
+          const nativeRoute = useNativeRoute();
+          media.muted = nativeRoute;
+          media.volume = nativeRoute ? 0 : level(step.volume);
           playingMedia.set(media, step.volume);
           media.addEventListener("ended", finish);
           media.addEventListener("error", finish);
@@ -555,15 +568,15 @@
             audio.load();
           };
         };
-        if (!nativeAudio) return playWeb();
+        if (!useNativeRoute()) return playWeb();
         // Native first: the ack confirms the worker queued the Piper WAV on the WASAPI
         // stream. If it failed, the exact error was reported and the web player takes
         // over, so a broken native path never means silence.
         let stop = null;
         void nativePlay(url, step.volume).then((ok) => {
           if (ok) return finish();
-          // Only fall back to web audio if local playback is enabled
-          if (!signal?.aborted && localPlaybackEnabled) stop = playWeb();
+          // The native route failed: this window takes over.
+          if (!signal?.aborted) stop = playWeb();
         });
         return () => {
           if (stop) stop();
@@ -576,9 +589,9 @@
         }
         // System voices are synthesized by WebView2, so their audio lands on
         // msedgewebview2.exe instead of the app's WASAPI session. In the desktop app
-        // with native audio, we skip system voices entirely to avoid duplicate/rogue
+        // with the native route, we skip system voices entirely to avoid duplicate/rogue
         // audio sessions. Only Piper voices (which go through nativePlay) are allowed.
-        if (nativeAudio) {
+        if (useNativeRoute()) {
           reportError(
             "Voz del sistema omitida: en la app de escritorio usa una voz Piper (piper:…) para que el audio salga por WASAPI.",
           );
@@ -767,9 +780,10 @@
           audio.volume = volume;
           audio.play().catch(() => {});
         };
-        if (!nativeAudio) return playWeb();
+        if (!useNativeRoute()) return playWeb();
         void nativePlay(src, volume).then((ok) => {
-          if (!ok && localPlaybackEnabled) playWeb();
+          // The native route failed: this window takes over.
+          if (!ok) playWeb();
         });
       }
 

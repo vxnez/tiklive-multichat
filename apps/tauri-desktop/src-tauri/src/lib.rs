@@ -31,6 +31,8 @@ pub struct DesktopState {
     pub pads: Mutex<Vec<(Shortcut, String)>>,
     /// HUD overlay settings (persisted per user).
     pub hud: Mutex<HudSettings>,
+    /// True while the HUD is on screen because the main window was minimized.
+    pub hud_auto_shown: Mutex<bool>,
     /// Server boot diagnostics state.
     pub boot_state: server::ServerBootState,
 }
@@ -86,6 +88,7 @@ pub fn run() {
         child: Mutex::new(None),
         pads: Mutex::new(Vec::new()),
         hud: Mutex::new(HudSettings::default()),
+        hud_auto_shown: Mutex::new(false),
         boot_state: ServerBootState::default(),
     };
 
@@ -162,9 +165,12 @@ pub fn run() {
             let audio_state = app.state::<audio::NativeAudio>();
             audio::restore_device(&handle, &audio_state);
 
-            // Load HUD settings and apply them.
-            let hud_state = app.state::<DesktopState>().hud.lock().unwrap().clone();
-            apply_hud_settings(&handle, &hud_state, port);
+            // Restore the HUD settings saved in the previous session. The HUD window itself
+            // is created once the sidecar answers, because it needs the real port.
+            let saved_hud = hud::load_settings(&handle).unwrap_or_default();
+            if let Ok(mut hud) = app.state::<DesktopState>().hud.lock() {
+                *hud = saved_hud;
+            }
 
             // Boot off the main thread: spawn the sidecar with port fallback, wait for /api/health,
             // then open the dashboard window and sync the soundboard shortcuts.
@@ -172,8 +178,9 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            let label = window.label().to_string();
             // Persist HUD window position/size when moved/resized.
-            if window.label() == "hud-overlay" {
+            if label == "hud-overlay" {
                 if let WindowEvent::Moved(position) = event {
                     let app = window.app_handle();
                     let state = app.state::<DesktopState>();
@@ -188,6 +195,28 @@ pub fn run() {
                     hud.width = size.width as f64;
                     hud.height = size.height as f64;
                     save_hud_settings(&app, &hud);
+                }
+                return;
+            }
+            // The dashboard floats on top of the game: minimizing it brings the HUD
+            // overlay up, restoring it takes the HUD down again.
+            if label == "main" {
+                match event {
+                    WindowEvent::Focused(false) => {
+                        if window.is_minimized().unwrap_or(false) {
+                            on_main_minimized(window);
+                        }
+                    }
+                    WindowEvent::Resized(size) => {
+                        // Windows reports the minimized window with a zero size.
+                        if size.width == 0 || size.height == 0 {
+                            on_main_minimized(window);
+                        } else {
+                            on_main_restored(window);
+                        }
+                    }
+                    WindowEvent::Focused(true) => on_main_restored(window),
+                    _ => {}
                 }
             }
         })
@@ -262,6 +291,12 @@ fn boot(app: tauri::AppHandle, port: u16) {
     
     boot_state.set_healthy(true);
 
+    // The HUD overlay needs the real port, so it is created once the server answers.
+    let hud_settings = app.state::<DesktopState>().hud.lock().unwrap().clone();
+    if let Err(error) = hud::configure_hud_window(&app, &hud_settings, actual_port) {
+        eprintln!("tiklive: could not create the HUD window: {error}");
+    }
+
     // The dashboard itself only shows what the server queues. The hidden player is the
     // webview that actually turns rule speech and sounds into audio, so it must exist
     // for chat TTS to be heard in the installed app.
@@ -273,7 +308,7 @@ fn boot(app: tauri::AppHandle, port: u16) {
     }
 
     let url = format!("http://127.0.0.1:{actual_port}/multichat.html");
-    if let Err(error) = open_dashboard(&app, &url) {
+    if let Err(error) = show_dashboard(&app, &url) {
         eprintln!("tiklive: could not open the dashboard window: {error}");
     }
 
@@ -324,8 +359,24 @@ fn build_tray(app: &tauri::AppHandle) {
     let _ = builder.build(app);
 }
 
-fn open_dashboard(app: &tauri::AppHandle, url: &str) -> tauri::Result<()> {
-    WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url.parse().unwrap()))
+/// Points the main window at the dashboard.
+///
+/// The window itself comes from `tauri.conf.json` (it shows the loading screen while the
+/// sidecar boots), so it is navigated instead of built again: Tauri refuses to create a
+/// window whose label already exists.
+fn show_dashboard(app: &tauri::AppHandle, url: &str) -> Result<(), String> {
+    let target: tauri::Url = url.parse().map_err(|e| format!("invalid dashboard url: {e}"))?;
+    if let Some(window) = app.get_webview_window("main") {
+        window
+            .navigate(target)
+            .map_err(|e| format!("could not navigate the dashboard window: {e}"))?;
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+        return Ok(());
+    }
+    // The window was closed to the tray: rebuild it against the running sidecar.
+    WebviewWindowBuilder::new(app, "main", WebviewUrl::External(target))
         .title("TikLive Multichat")
         .inner_size(1280.0, 860.0)
         .min_inner_size(720.0, 480.0)
@@ -333,20 +384,65 @@ fn open_dashboard(app: &tauri::AppHandle, url: &str) -> tauri::Result<()> {
         .initialization_script(&updates::bridge_script())
         .build()
         .map(|_| ())
+        .map_err(|e| format!("could not open the dashboard window: {e}"))
 }
 
 /// Hidden webview that runs the actions player (rule speech, sounds and soundboard pads).
 /// It is never focused or shown, but it must stay alive: closing it silences the app.
 /// The injected bridge points its playback at the Rust WASAPI worker, so the audio
 /// session belongs to `TikLive Multichat.exe` instead of `msedgewebview2.exe`.
-fn open_player(app: &tauri::AppHandle, url: &str) -> tauri::Result<()> {
-    WebviewWindowBuilder::new(app, "player", WebviewUrl::External(url.parse().unwrap()))
+fn open_player(app: &tauri::AppHandle, url: &str) -> Result<(), String> {
+    let target: tauri::Url = url.parse().map_err(|e| format!("invalid player url: {e}"))?;
+    if let Some(window) = app.get_webview_window("player") {
+        window
+            .navigate(target)
+            .map_err(|e| format!("could not navigate the audio player window: {e}"))?;
+        return Ok(());
+    }
+    WebviewWindowBuilder::new(app, "player", WebviewUrl::External(target))
         .title("TikLive audio")
         .visible(false)
         .skip_taskbar(true)
         .initialization_script(&updates::bridge_script())
         .build()
         .map(|_| ())
+        .map_err(|e| format!("could not open the audio player window: {e}"))
+}
+
+/// The main window went to the tray: bring the floating HUD up when the user asked for it.
+fn on_main_minimized(window: &tauri::Window) {
+    let app = window.app_handle();
+    let auto = app
+        .state::<DesktopState>()
+        .hud
+        .lock()
+        .map(|hud| hud.auto_show_on_minimize)
+        .unwrap_or(false);
+    if !auto {
+        return;
+    }
+    if let Ok(mut flag) = app.state::<DesktopState>().hud_auto_shown.lock() {
+        *flag = true;
+    }
+    let _ = hud::show_hud_window(app);
+}
+
+/// The main window is back: the HUD that came up automatically goes down with it.
+fn on_main_restored(window: &tauri::Window) {
+    let app = window.app_handle();
+    let auto_shown = app
+        .state::<DesktopState>()
+        .hud_auto_shown
+        .lock()
+        .map(|flag| *flag)
+        .unwrap_or(false);
+    if !auto_shown {
+        return;
+    }
+    if let Ok(mut flag) = app.state::<DesktopState>().hud_auto_shown.lock() {
+        *flag = false;
+    }
+    let _ = hud::hide_hud_window(app);
 }
 
 fn show_main_window(app: &tauri::AppHandle) {
@@ -359,7 +455,7 @@ fn show_main_window(app: &tauri::AppHandle) {
     // The window was closed to the tray; rebuild it against the running sidecar.
     let port = app.state::<DesktopState>().actual_port.lock().ok().and_then(|p| *p).unwrap_or(app.state::<DesktopState>().port);
     let url = format!("http://127.0.0.1:{port}/multichat.html");
-    let _ = open_dashboard(app, &url);
+    let _ = show_dashboard(app, &url);
 }
 
 /// Terminates the sidecar once from any exit path. The compiled Bun server (or the
@@ -378,11 +474,6 @@ fn stop_sidecar(app: &tauri::AppHandle) {
         let _ = child.kill();
         let _ = child.wait();
     }
-}
-
-/// Applies HUD settings to the window (creates if needed, updates properties).
-fn apply_hud_settings(app: &tauri::AppHandle, settings: &HudSettings, port: u16) {
-    let _ = hud::configure_hud_window(app, settings, port);
 }
 
 /// Saves HUD settings to the app config directory.
@@ -448,10 +539,14 @@ fn retry_server_start(app: tauri::AppHandle) -> Result<(), String> {
     // Reset boot state
     boot_state.clear_error();
     boot_state.clear_port();
+    boot_state.clear_ready_port();
     boot_state.set_healthy_direct(false);
     boot_state.set_exited_direct(false);
     boot_state.set_exit_code_direct(None);
     boot_state.clear_output();
+    if let Ok(mut actual) = state.actual_port.lock() {
+        *actual = None;
+    }
     
     // Spawn new boot thread
     let handle = app.app_handle().clone();

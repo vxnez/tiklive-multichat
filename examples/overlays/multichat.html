@@ -2624,18 +2624,19 @@
                     <a class="btn" href="/media.html" target="_blank" rel="noopener">Sonidos y medios</a>
                   </div>
                   <hr />
-                  <h3>Reproducción local (Navegador / OBS)</h3>
+                  <h3>Reproducción de audio</h3>
                   <p class="card-note">
-                    Controla si el audio se reproduce también en esta pestaña del navegador y en browser
-                    sources de OBS. En la app de escritorio, el audio principal siempre sale por WASAPI.
+                    Elige por dónde suena el audio. En la app de escritorio la salida nativa (WASAPI) y esta
+                    pestaña nunca suenan a la vez: una sola ruta reproduce, así que no hay duplicados.
                   </p>
                   <label class="check"
-                    ><input type="checkbox" id="audio-local-enabled" checked /> Reproducir audio localmente en
-                    el navegador / OBS</label
+                    ><input type="checkbox" id="audio-local-enabled" checked /> Reproducir el audio en esta
+                    pestaña (navegador / OBS)</label
                   >
                   <p class="form-note">
-                    Desactiva esto para evitar duplicados: el audio irá exclusivamente a la salida WASAPI de
-                    la app nativa (capturable por OBS como entrada de audio).
+                    Marcado: esta pestaña reproduce el audio (útil en OBS o en el navegador). Desmarcado en la app
+                    de escritorio: el audio sale solo por la salida WASAPI de la app nativa, capturable por OBS
+                    como entrada de audio.
                   </p>
                   <hr />
                   <h3>Dispositivo de salida de audio (App nativa)</h3>
@@ -2790,6 +2791,7 @@
     </dialog>
 
     <div class="toast-stack" id="toasts" aria-live="polite"></div>
+    <script type="module" src="/app/shell.js"></script>
     <script src="/app/multichat.js" defer></script>
   </body>
 </html>

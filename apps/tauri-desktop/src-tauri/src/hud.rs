@@ -189,10 +189,25 @@ pub struct HudPosition {
 /// Creates or configures the HUD overlay window.
 pub fn configure_hud_window(app: &AppHandle, settings: &HudSettings, port: u16) -> Result<(), String> {
     let hud_url = format!("http://127.0.0.1:{port}/overlays/hud.html");
+    let target: tauri::Url = hud_url
+        .parse()
+        .map_err(|e| format!("invalid HUD url: {e}"))?;
     let window = if let Some(w) = app.get_webview_window("hud-overlay") {
+        // The window may have been built for another port (the server falls back when a
+        // port is busy) or still show the loading screen: point it at the real HUD.
+        let current = w.url().ok();
+        if current
+            .as_ref()
+            .map(|url| url.as_str() != target.as_str())
+            .unwrap_or(true)
+        {
+            let _ = w.navigate(target.clone());
+        }
+        // The overlay always floats above the game.
+        let _ = w.set_always_on_top(true);
         w
     } else {
-        WebviewWindowBuilder::new(app, "hud-overlay", WebviewUrl::External(hud_url.parse().unwrap()))
+        WebviewWindowBuilder::new(app, "hud-overlay", WebviewUrl::External(target))
             .title("TikLive HUD")
             .inner_size(settings.width, settings.height)
             .position(settings.x, settings.y)
@@ -223,28 +238,27 @@ pub fn configure_hud_window(app: &AppHandle, settings: &HudSettings, port: u16) 
 /// Shows the HUD overlay window.
 pub fn show_hud_window(app: &AppHandle) -> Result<(), String> {
     let state = app.state::<DesktopState>();
-    let settings = state.hud.lock().unwrap().clone();
-    let port = state.port;
-    drop(state);
+    let mut hud = state.hud.lock().unwrap();
+    hud.visible = true;
+    let settings = hud.clone();
+    drop(hud);
+    // The HUD is served by the sidecar: use the port it really bound to.
+    let port = state
+        .actual_port
+        .lock()
+        .ok()
+        .and_then(|p| *p)
+        .unwrap_or(state.port);
 
-    // Ensure window exists
-    if app.get_webview_window("hud-overlay").is_none() {
-        configure_hud_window(app, &settings, port)?;
-    }
+    // Create the window (or point the existing one at the right port) before showing it.
+    configure_hud_window(app, &settings, port)?;
 
     if let Some(window) = app.get_webview_window("hud-overlay") {
         let _ = window.show();
         let _ = window.set_focus();
     }
 
-    // Update settings
-    let state = app.state::<DesktopState>();
-    let mut hud = state.hud.lock().unwrap();
-    hud.visible = true;
-    drop(hud);
-    save_settings(app, &state.hud.lock().unwrap())?;
-
-    Ok(())
+    save_settings(app, &settings)
 }
 
 /// Hides the HUD overlay window.
