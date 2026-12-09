@@ -68,8 +68,9 @@ Decisiones principales:
 - Servidor local con comprobaciones de `Host`/`Origin`, token opcional, CSP y
   límites de payload.
 - (Original) Electron con aislamiento de contexto, sandbox, preload mínimo, actualizador y
-  ventana oculta para audio. Hoy: el shell Tauri muestra la UI en WebView2 y el
-  audio lo reproduce la propia ventana.
+  ventana oculta para audio. Hoy: el shell Tauri muestra la UI en WebView2, la
+  ventana oculta recibe los eventos y el audio (Piper/soundboard) lo reproduce un
+  hilo nativo Rust por WASAPI desde `TikLive Multichat.exe`.
 
 ### 2.3 Funcionalidades exclusivas de TikTok
 
@@ -154,6 +155,7 @@ flowchart TB
   subgraph Main["Shell Tauri (Rust)"]
     Server["Servidor sidecar 127.0.0.1:8090\n(tiklive-server.exe)"]
     Secrets["SecretStorage\n(memoria por defecto)"]
+    NativeAudio["Reproductor nativo\nWASAPI (rodio)"]
     Opener["Abrir enlaces en el navegador"]
     Tray["Bandeja + atajos globales"]
   end
@@ -346,9 +348,11 @@ Los tokens no se incluyen en los JSON ordinarios.
 
 ### 3.9 Seguridad
 
-- WebView2 sin puente nativo: la UI solo habla con el servidor por HTTP/WS.
-- Superficie IPC de Tauri mínima: sin acceso a sistema de archivos ni rutas
-  arbitrarias desde la UI.
+- WebView2 habla con el servidor por HTTP/WS; el puente Tauri solo expone
+  actualizaciones y comandos de audio.
+- Superficie IPC de Tauri mínima: el reproductor nativo acepta únicamente URLs
+  `http(s)` o rutas `/…` del sidecar, con límite de tamaño; sin acceso a sistema
+  de archivos ni rutas arbitrarias desde la UI.
 - Servidor escucha solo loopback; mantiene Host/Origin/token.
 - Nuevas rutas bajo `/api/multichat/*` y `/ws/multichat` usan las mismas
   comprobaciones.

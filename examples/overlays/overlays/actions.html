@@ -203,6 +203,30 @@
       const level = (volume) => clamp01((volume ?? 1) * masterVolume * appAudio.volume);
       const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+      // Desktop app: the Tauri shell injects a bridge and keeps a native WASAPI player in
+      // `TikLive Multichat.exe`. Routing here keeps WebView2 silent, so Windows Volume
+      // Mixer and OBS Application Audio Capture see the app, not msedgewebview2.exe.
+      // A plain browser/OBS source has no bridge and keeps using HTMLAudio.
+      const nativeBridge = window.__tikliveTauri;
+      const nativeAudio = Boolean(nativeBridge && typeof nativeBridge.invoke === "function");
+      function nativeInvoke(command, args) {
+        return nativeBridge.invoke(command, args).catch((error) => {
+          reportError(String(error?.message ?? error));
+          return null;
+        });
+      }
+      function nativeLevel(volume) {
+        return clamp01((volume ?? 1) * masterVolume);
+      }
+      function nativePlay(url, volume) {
+        if (!nativeAudio) return false;
+        void nativeInvoke("audio_play", { url, volume: nativeLevel(volume) });
+        return true;
+      }
+      function syncNativeVolume() {
+        if (nativeAudio) void nativeInvoke("audio_set_volume", { volume: appAudio.volume });
+      }
+
       // Only same-origin /media/ paths and http(s) URLs may play. Anything else is skipped.
       function safeUrl(raw) {
         try {
@@ -231,16 +255,34 @@
         debugLine.textContent = `${connection} · queued ${queue.length}${state} · last error: ${lastError || "none"}`;
       }
 
+      // Last known native queue state. Filled only in the desktop app, where audio
+      // lives in Rust instead of an HTMLAudio element.
+      let nativeStatus = null;
+
       // App mode: tells the dashboard what the player is doing. Sent on every change.
       function postStatus() {
+        const nativePlaying = Boolean(nativeAudio && nativeStatus?.playing);
         channel?.postMessage({
           type: "status",
           connected: connection === "connected",
           username: liveName,
           enabled: appAudio.enabled,
-          playing: nowPlaying,
-          queued: queue.length,
+          playing: nowPlaying || (nativePlaying ? "Audio de la app" : null),
+          queued: queue.length + (nativeStatus?.queued ?? 0),
         });
+      }
+
+      async function refreshNativeStatus() {
+        if (!nativeAudio) return;
+        try {
+          nativeStatus = await nativeBridge.invoke("audio_status");
+        } catch {
+          nativeStatus = null;
+        }
+        if (nativeStatus?.lastError && nativeStatus.lastError !== lastError) {
+          reportError(nativeStatus.lastError);
+        }
+        postStatus();
       }
 
       function refresh() {
@@ -296,6 +338,11 @@
       function playSound(step, finish) {
         const url = safeUrl(step.url);
         if (!url) return finish();
+        if (nativePlay(url, step.volume)) {
+          // The native queue is FIFO and already holds the sound, so the action can move
+          // on. Skip/clear stop it through the audio_skip/audio_clear commands.
+          return finish();
+        }
         const audio = new Audio(url);
         audio.volume = level(step.volume);
         playingMedia.set(audio, step.volume);
@@ -401,7 +448,9 @@
         });
         const token = params.get("token");
         if (token) query.set("token", token);
-        const audio = new Audio(`/api/tts/speak?${query}`);
+        const url = `/api/tts/speak?${query}`;
+        if (nativePlay(url, step.volume)) return finish();
+        const audio = new Audio(url);
         audio.volume = level(step.volume);
         // Safety net: a stuck audio element must not block the action.
         const timer = setTimeout(finish, Math.max(15000, step.text.length * 250));
@@ -454,6 +503,15 @@
       function speak(step, finish, signal) {
         if (typeof step.voice === "string" && step.voice.startsWith("piper:")) {
           return speakPiper(step, finish);
+        }
+        // System voices are synthesized by WebView2. In the desktop app that would put
+        // audio back on msedgewebview2.exe, so only Piper is played natively for now.
+        if (nativeAudio) {
+          warnOnce(
+            "native-system-voice",
+            "tiklive actions: la app de escritorio solo reproduce voces Piper de forma nativa; elige una voz piper:… para esta regla.",
+          );
+          return finish();
         }
         const synth = window.speechSynthesis;
         if (!synth || typeof SpeechSynthesisUtterance === "undefined") {
@@ -584,11 +642,15 @@
       }
 
       // Stops the action that's playing. The queue moves on after the normal gap.
-      const skipCurrent = () => current?.controller.abort();
+      const skipCurrent = () => {
+        if (nativeAudio) void nativeInvoke("audio_skip");
+        current?.controller.abort();
+      };
       // Drops everything waiting and stops the current action.
       function clearQueue() {
         queue.length = 0;
-        skipCurrent();
+        if (nativeAudio) void nativeInvoke("audio_clear");
+        current?.controller.abort();
         refresh();
       }
 
@@ -628,6 +690,7 @@
         const src = typeof payload.url === "string" ? payload.url : "";
         if (!(src.startsWith("/") || /^https?:\/\//i.test(src))) return;
         if (!appAudio.enabled) return;
+        if (nativePlay(src, (Number(payload.volume) || 0) / 100)) return;
         const audio = new Audio(src);
         audio.volume = Math.min(1, Math.max(0, (Number(payload.volume) || 0) / 100));
         audio.play().catch(() => {});
@@ -758,12 +821,14 @@
       function applyAppAudio() {
         appAudio = readAppAudio();
         if (!appAudio.enabled) clearQueue();
+        syncNativeVolume();
         for (const [media, stepVolume] of playingMedia) media.volume = level(stepVolume);
         refresh();
       }
 
       if (appMode) {
         appAudio = readAppAudio();
+        syncNativeVolume();
         liveName = urlName || savedUsername();
         channel = new BroadcastChannel(CHANNEL);
         channel.addEventListener("message", (event) => {
@@ -781,6 +846,10 @@
       if (!appMode || liveName) connect(liveName);
       else refresh();
       connectUnified();
+      if (nativeAudio) {
+        void refreshNativeStatus();
+        setInterval(() => void refreshNativeStatus(), 1000);
+      }
     </script>
   </body>
 </html>

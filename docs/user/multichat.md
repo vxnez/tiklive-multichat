@@ -166,12 +166,23 @@ La sección **Alertas y eventos** permite crear reglas unificadas con:
   acciones y del TTS.
 
 La app de escritorio abre, junto al panel, un reproductor oculto (WebView2) que
-ejecuta los sonidos y el TTS de las reglas; el panel solo muestra el estado de la
-cola. También se conecta a `/ws/multichat` para recibir las acciones de TikTok,
-Twitch, Kick y YouTube, además del `/ws` original que sigue entregando las
-acciones TikTok. Los overlays de OBS pueden usar el mismo reproductor o el
-overlay de alertas. En `bun run dev` el propio panel reproduce el TTS: usa Piper
-si la regla tiene una voz `piper:...`, o la voz del sistema si no la tiene.
+recibe los eventos y las acciones; el panel solo muestra el estado de la cola.
+El audio no sale de ese WebView2: un hilo nativo de Rust reproduce el TTS de
+Piper y los sonidos del soundboard por WASAPI desde el propio proceso
+**TikLive Multichat.exe**. Así Windows Volume Mixer muestra `TikLive Multichat`
+(y no `msedgewebview2.exe`) y OBS puede capturarlo de forma aislada. El
+reproductor oculto también se conecta a `/ws/multichat` para recibir las
+acciones de TikTok, Twitch, Kick y YouTube, además del `/ws` original que sigue
+entregando las acciones TikTok. Los overlays de OBS pueden usar el mismo
+reproductor o el overlay de alertas. En `bun run dev` el propio panel reproduce
+el TTS: usa Piper si la regla tiene una voz `piper:...`, o la voz del sistema si
+no la tiene.
+
+En la app de escritorio las voces del sistema no se reproducen: solo se enrutan
+al reproductor nativo las voces Piper y el soundboard. Para que una regla suene
+dentro de `TikLive Multichat.exe`, elige una voz `piper:...`. El reproductor
+nativo acepta WAV, MP3 y OGG; los sonidos del soundboard y el TTS de Piper usan
+esos formatos.
 
 Los medios se guardan en la carpeta de datos de la app. Las URLs aceptadas son
 `/media/...` o `http(s)://...`.
@@ -243,6 +254,30 @@ Hay dos integraciones independientes:
 La contraseña de OBS se guarda cifrada y no se muestra de vuelta. Sin conexión
 WebSocket, los overlays y el cambio de escena clásico por `window.obsstudio`
 siguen funcionando si el navegador de OBS está abierto.
+
+### 7.1 Capturar solo el audio de la app (sin audio de escritorio)
+
+El TTS de Piper y el soundboard se reproducen desde **TikLive Multichat.exe**
+por WASAPI. Para que OBS reciba únicamente esos sonidos y no el audio del
+sistema, usa una fuente de **Captura de audio de aplicación**:
+
+1. En OBS, pulsa **+** en **Fuentes** y elige
+   **Captura de audio de aplicación (BETA)**.
+2. En **Propiedades → Aplicación**, selecciona **TikLive Multichat** (la lista
+   muestra el nombre de la ventana; corresponde al ejecutable
+   `TikLive Multichat.exe`). No selecciones `msedgewebview2.exe` ni
+   **Captura de audio del escritorio**.
+3. Acepta. En el **Mezclador de audio** debe aparecer una fuente llamada
+   **TikLive Multichat**; sube su volumen y silencia **Escritorio** si lo usas
+   para otras cosas.
+4. Reproduce una regla de prueba o un pad del soundboard. La barra de la fuente
+   **TikLive Multichat** debe moverse aunque el audio de escritorio esté
+   silenciado.
+
+Si la app no aparece en la lista, reproduce primero un sonido (o una regla con
+voz Piper), vuelve a abrir **Propiedades** y refresca la lista. La sesión de
+WASAPI se crea en el primer sonido y se mantiene mientras la app esté abierta.
+OBS captura el proceso, así que la ventana del panel puede estar minimizada.
 
 ## 8. Puntos, rankings y estadísticas
 
@@ -321,6 +356,7 @@ requiere firma para probarla. `tauri:sidecars` compila el servidor con
 | Twitch no conecta | Comprueba el Client ID, que la app sea Public, que el canal exista y que hayas completado la autorización. |
 | Twitch no envía mensajes | La cuenta debe tener los scopes `user:write:chat` y `user:bot`/`channel:bot`; el destino debe ser Twitch. |
 | OBS no conecta | Activa WebSocket v5 en OBS, usa el puerto 4455 y la contraseña correcta. |
-| No se oyen alertas | Revisa el volumen del reproductor y que la regla esté activa; la ventana de la app debe estar abierta (o un overlay de OBS reproduciendo). |
+| No se oyen alertas | Revisa el volumen del reproductor y que la regla esté activa; la ventana de la app debe estar abierta (o un overlay de OBS reproduciendo). En la app de escritorio usa una voz `piper:...`: las voces del sistema no se reproducen de forma nativa. |
+| OBS no captura el audio de la app | Agrega **Captura de audio de aplicación (BETA)**, elige **TikLive Multichat** y reproduce un sonido para que Windows registre la sesión. No uses **Captura de audio del escritorio** ni `msedgewebview2.exe`. |
 | No aparecen los puntos antiguos | Comprueba que la app usa `%APPDATA%\app.tiklive.desktop`; copia `points/` desde `%APPDATA%\tiklive` si vienes de una versión anterior. |
 | Desinstalar | Usa **Configuración de Windows → Aplicaciones** o el desinstalador del menú Inicio. Los datos de `%APPDATA%\TikLive Multichat` se conservan; bórralos manualmente si quieres empezar de cero. |
