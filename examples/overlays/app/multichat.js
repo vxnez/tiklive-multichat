@@ -2378,6 +2378,16 @@ function platformTagEl(platform, label) {
     });
   }
 
+  // In the desktop app previews also go through the Rust WASAPI player. Otherwise they
+  // would be the last sounds coming out of msedgewebview2.exe.
+  function previewNatively(url, volume) {
+    if (!IS_DESKTOP_APP || !window.__tikliveTauri?.invoke) return false;
+    void window.__tikliveTauri
+      .invoke("audio_play", { url, volume: Math.min(1, Math.max(0, Number(volume) || 0)) })
+      .catch(() => {});
+    return true;
+  }
+
   let voicePreviewAudio;
   function previewRuleVoice() {
     const status = $("rule-preview-status");
@@ -2400,7 +2410,12 @@ function platformTagEl(platform, label) {
         text,
         rate: String(boundedRate),
       });
-      const audio = new Audio(withToken(`/api/tts/speak?${query}`));
+      const url = withToken(`/api/tts/speak?${query}`);
+      if (previewNatively(url, boundedVolume)) {
+        status.textContent = `Vista previa Piper: «${text.slice(0, 90)}${text.length > 90 ? "…" : ""}»`;
+        return;
+      }
+      const audio = new Audio(url);
       voicePreviewAudio = audio;
       audio.volume = boundedVolume;
       audio.onerror = () => {
@@ -2417,6 +2432,11 @@ function platformTagEl(platform, label) {
       return;
     }
 
+    if (IS_DESKTOP_APP) {
+      status.textContent =
+        "En la app de escritorio usa una voz Piper para la vista previa; las voces del sistema no se reproducen.";
+      return;
+    }
     if (typeof speechSynthesis === "undefined") {
       status.textContent = "Este sistema no expone voces desde la interfaz.";
       return;
@@ -2446,8 +2466,13 @@ function platformTagEl(platform, label) {
       introPreviewAudio.pause();
       introPreviewAudio = undefined;
     }
+    const volume = boundedNumber($("rule-intro-volume").value, 0, 1, 1);
+    if (previewNatively(url, volume)) {
+      status.textContent = "Reproduciendo en la app…";
+      return;
+    }
     const audio = new Audio(url);
-    audio.volume = boundedNumber($("rule-intro-volume").value, 0, 1, 1);
+    audio.volume = volume;
     audio.onerror = () => {
       status.textContent = "No se pudo reproducir el sonido.";
     };

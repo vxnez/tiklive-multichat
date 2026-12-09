@@ -2,6 +2,7 @@
 // shortcuts. Everything user-facing lives in the dashboard the sidecar serves
 // (http://127.0.0.1:<port>/multichat.html); this process only supervises it.
 
+mod audio;
 mod localhttp;
 mod server;
 mod shortcuts;
@@ -72,7 +73,17 @@ pub fn run() {
                 .build(),
         )
         .manage(state)
-        .invoke_handler(tauri::generate_handler![updates::install_update_package])
+        .manage(audio::NativeAudio::new(port))
+        .invoke_handler(tauri::generate_handler![
+            updates::install_update_package,
+            audio::audio_play,
+            audio::audio_skip,
+            audio::audio_clear,
+            audio::audio_pause,
+            audio::audio_resume,
+            audio::audio_set_volume,
+            audio::audio_status,
+        ])
         .setup(move |app| {
             let handle = app.handle().clone();
             build_tray(&handle);
@@ -197,11 +208,14 @@ fn open_dashboard(app: &tauri::AppHandle, url: &str) -> tauri::Result<()> {
 
 /// Hidden webview that runs the actions player (rule speech, sounds and soundboard pads).
 /// It is never focused or shown, but it must stay alive: closing it silences the app.
+/// The injected bridge points its playback at the Rust WASAPI worker, so the audio
+/// session belongs to `TikLive Multichat.exe` instead of `msedgewebview2.exe`.
 fn open_player(app: &tauri::AppHandle, url: &str) -> tauri::Result<()> {
     WebviewWindowBuilder::new(app, "player", WebviewUrl::External(url.parse().unwrap()))
         .title("TikLive audio")
         .visible(false)
         .skip_taskbar(true)
+        .initialization_script(&updates::bridge_script())
         .build()
         .map(|_| ())
 }

@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Main dashboard window capabilities (all window behavior is driven from Rust)",
-  "windows": ["main"],
+  "description": "Dashboard and hidden audio player capabilities (all window behavior is driven from Rust)",
+  "windows": ["main", "player"],
   "remote": {
     "urls": ["http://127.0.0.1:*/**", "http://localhost:*/**"]
   },
