@@ -24,8 +24,11 @@ const BRANCH_CANARY = "canary";
 const BRANCH_MAIN = "main";
 const BUN_PATH = process.execPath;
 
-/** Directory where `tauri build` writes the bundled Windows installers. */
-const BUNDLE_DIR = join(REPO_ROOT, "apps", "tauri-desktop", "src-tauri", "target", "release", "bundle");
+/** Directories where `tauri build` may write the bundled Windows installers (workspace root shares `target/`). */
+const BUNDLE_DIRS = [
+  join(REPO_ROOT, "apps", "tauri-desktop", "src-tauri", "target", "release", "bundle"),
+  join(REPO_ROOT, "target", "release", "bundle"),
+];
 /** GitHub repo (owner/name) used for `gh release create --repo`, derived from the origin remote. */
 const GITHUB_REPO = "vxnez/tiklive-multichat";
 
@@ -145,19 +148,21 @@ function ghStatus(): GhStatus {
   return { ok: true, reason: null };
 }
 
-/** Locate the built NSIS setup exe and MSI installer under the Tauri bundle dir. */
+/** Locate the built NSIS setup exe and MSI installer under the Tauri bundle dirs. */
 function findInstallers(): string[] {
   const found: string[] = [];
-  const nsisDir = join(BUNDLE_DIR, "nsis");
-  const msiDir = join(BUNDLE_DIR, "msi");
-  if (existsSync(nsisDir)) {
-    for (const file of readdirSync(nsisDir)) {
-      if (file.endsWith("-setup.exe")) found.push(join(nsisDir, file));
+  for (const bundleDir of BUNDLE_DIRS) {
+    const nsisDir = join(bundleDir, "nsis");
+    const msiDir = join(bundleDir, "msi");
+    if (existsSync(nsisDir)) {
+      for (const file of readdirSync(nsisDir)) {
+        if (file.endsWith("-setup.exe")) found.push(join(nsisDir, file));
+      }
     }
-  }
-  if (existsSync(msiDir)) {
-    for (const file of readdirSync(msiDir)) {
-      if (file.endsWith(".msi")) found.push(join(msiDir, file));
+    if (existsSync(msiDir)) {
+      for (const file of readdirSync(msiDir)) {
+        if (file.endsWith(".msi")) found.push(join(msiDir, file));
+      }
     }
   }
   return found;
@@ -197,7 +202,7 @@ async function buildAndPublish(opts: {
   const installers = findInstallers();
   if (installers.length === 0) {
     throw new Error(
-      `No se encontraron instaladores en ${BUNDLE_DIR} (esperaba nsis/*-setup.exe y msi/*.msi). ` +
+      `No se encontraron instaladores en ${BUNDLE_DIRS.join(" ni ")} (esperaba nsis/*-setup.exe y msi/*.msi). ` +
         "Revisa la salida de 'bun run tauri:build'.",
     );
   }
