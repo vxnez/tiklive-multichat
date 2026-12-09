@@ -84,6 +84,12 @@ export interface UpdateServiceDeps {
   readonly runGh?: () => Promise<ReadonlyArray<GithubRelease>>;
   readonly tmpDir?: string;
   readonly onProgress?: (state: UpdateInstallState) => void;
+  /** Timeout in ms for GitHub API calls (default: 10000). */
+  readonly apiTimeoutMs?: number;
+  /** Maximum number of retry attempts for transient failures (default: 1). */
+  readonly maxRetries?: number;
+  /** Base backoff in ms between retries (default: 400). */
+  readonly retryBackoffMs?: number;
 }
 
 /** Strips a leading `v` so `v0.6.0` and `0.6.0` compare equal. */
@@ -206,9 +212,15 @@ export class UpdateService {
   #deps: UpdateServiceDeps;
   #state: UpdateInstallState = { status: "idle" };
   #busy = false;
+  #checking = false;
 
   constructor(deps: UpdateServiceDeps) {
-    this.#deps = deps;
+    this.#deps = {
+      apiTimeoutMs: 10000,
+      maxRetries: 1,
+      retryBackoffMs: 400,
+      ...deps,
+    };
   }
 
   get state(): UpdateInstallState {
@@ -217,6 +229,10 @@ export class UpdateService {
 
   get installing(): boolean {
     return this.#busy;
+  }
+
+  get checking(): boolean {
+    return this.#checking;
   }
 
   #setState(state: UpdateInstallState): void {
@@ -229,27 +245,56 @@ export class UpdateService {
     const runGh = this.#deps.runGh ?? ghListReleases;
     if (this.#deps.listReleases) return { releases: await this.#deps.listReleases(), source: "github" };
     const fetchFn = this.#deps.fetchFn ?? defaultFetch;
-    try {
-      const response = await fetchFn(RELEASES_API, { cache: "no-store" });
-      // 401/403/404 usually means the repo is private or rate-limited: fall back to gh.
-      if (response.status === 401 || response.status === 403 || response.status === 404) {
-        return { releases: await runGh(), source: "gh" };
-      }
-      if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
-      return { releases: await releasesFromResponse(response), source: "github" };
-    } catch (networkError) {
+    const timeoutMs = this.#deps.apiTimeoutMs ?? 10000;
+    const maxRetries = this.#deps.maxRetries ?? 1;
+    const backoffMs = this.#deps.retryBackoffMs ?? 400;
+
+    let lastError: Error | undefined;
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
       try {
-        return { releases: await runGh(), source: "gh" };
-      } catch {
-        throw networkError;
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+        const response = await fetchFn(RELEASES_API, {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        clearTimeout(timeoutId);
+        // 401/403/404 usually means the repo is private or rate-limited: fall back to gh.
+        if (response.status === 401 || response.status === 403 || response.status === 404) {
+          return { releases: await runGh(), source: "gh" };
+        }
+        if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
+        return { releases: await releasesFromResponse(response), source: "github" };
+      } catch (networkError) {
+        lastError = networkError instanceof Error ? networkError : new Error(String(networkError));
+        // On the last attempt, don't wait before falling back or throwing
+        if (attempt < maxRetries) {
+          await new Promise((resolve) => setTimeout(resolve, backoffMs * (attempt + 1)));
+        }
       }
+    }
+    // All retries exhausted, try gh fallback
+    try {
+      return { releases: await runGh(), source: "gh" };
+    } catch {
+      throw lastError ?? new Error("Failed to fetch releases after retries");
     }
   }
 
   /** Compares the newest release of `channel` with the running version. Never throws. */
   async check(channel: UpdateChannel): Promise<UpdateCheckResult> {
-    const currentVersion = this.#deps.currentVersion;
+    // Prevent duplicate concurrent checks
+    if (this.#checking) {
+      return {
+        available: false,
+        channel,
+        currentVersion: this.#deps.currentVersion,
+        error: "Ya hay una comprobación en curso. Espere a que termine.",
+      };
+    }
+    this.#checking = true;
     try {
+      const currentVersion = this.#deps.currentVersion;
       const { releases, source } = await this.listReleases();
       const release = selectRelease(releases, channel);
       if (!release) {
@@ -281,9 +326,11 @@ export class UpdateService {
       return {
         available: false,
         channel,
-        currentVersion,
+        currentVersion: this.#deps.currentVersion,
         error: `No se pudo consultar GitHub: ${message}`,
       };
+    } finally {
+      this.#checking = false;
     }
   }
 

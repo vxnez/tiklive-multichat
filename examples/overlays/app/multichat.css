@@ -2830,3 +2830,10 @@ html[data-compact="1"] .chat-line {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.update-install-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}

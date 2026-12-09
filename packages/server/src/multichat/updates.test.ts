@@ -169,6 +169,64 @@ describe("UpdateService.check", () => {
     expect(result.available).toBe(false);
     expect(result.error).toContain("No se pudo consultar GitHub");
   });
+
+  it("retries on transient failure and succeeds on second attempt", async () => {
+    let attempts = 0;
+    const service = new UpdateService({
+      currentVersion: "0.6.0",
+      apiTimeoutMs: 1000,
+      maxRetries: 1,
+      retryBackoffMs: 50,
+      fetchFn: async () => {
+        attempts++;
+        if (attempts === 1) throw new Error("Network timeout");
+        return new Response(
+          JSON.stringify([release("v0.7.0", false, [asset("tiklive-0.7.0-setup.exe", 1024)])]),
+          {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          },
+        );
+      },
+      runGh: async () => {
+        throw new Error("gh not installed");
+      },
+    });
+    const result = await service.check("stable");
+    expect(attempts).toBe(2);
+    expect(result.available).toBe(true);
+    expect(result.latestTag).toBe("v0.7.0");
+  });
+
+  it("prevents duplicate concurrent checks", async () => {
+    let checkCount = 0;
+    const service = new UpdateService({
+      currentVersion: "0.6.0",
+      listReleases: async () => {
+        checkCount++;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        return [release("v0.7.0", false, [asset("tiklive-0.7.0-setup.exe", 1024)])];
+      },
+    });
+    const [r1, r2] = await Promise.all([service.check("stable"), service.check("stable")]);
+    // Only one check should have executed
+    expect(checkCount).toBe(1);
+    expect(r1.available).toBe(true);
+    expect(r2.error).toContain("Ya hay una comprobación en curso");
+  });
+
+  it("check returns checking=false after completion", async () => {
+    const service = new UpdateService({
+      currentVersion: "0.6.0",
+      listReleases: async () => [release("v0.7.0", false, [asset("tiklive-0.7.0-setup.exe", 1024)])],
+    });
+    expect(service.checking).toBe(false);
+    const promise = service.check("stable");
+    // Checking should be true during the check
+    // Note: we can't easily test the intermediate state without more complex mocking
+    await promise;
+    expect(service.checking).toBe(false);
+  });
 });
 
 describe("UpdateService.install", () => {

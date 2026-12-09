@@ -36,6 +36,7 @@
     "core:tray:allow-set-menu",
     "global-shortcut:allow-register",
     "global-shortcut:allow-unregister",
-    "global-shortcut:allow-is-registered"
+    "global-shortcut:allow-is-registered",
+    "core:app:allow-exit"
   ]
 }
