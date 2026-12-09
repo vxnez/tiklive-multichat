@@ -5768,27 +5768,49 @@
     function offerInstall(buttonHost) {
       const bridge = window.tikliveDesktop;
       if (bridge && typeof bridge.installUpdatePackage === "function" && lastDownload) {
-        const install = el("button", "btn btn-small btn-primary", "Instalar y reiniciar");
+        const wrapper = el("div", "update-install-actions");
+        const install = el("button", "btn btn-primary", "Instalar ahora");
         install.type = "button";
         install.addEventListener("click", async () => {
           install.disabled = true;
+          openFolderBtn.disabled = true;
           try {
             await bridge.installUpdatePackage(lastDownload.filePath);
             toast("Instalador iniciado. La aplicación se cerrará para completar la actualización.", "ok");
           } catch (error) {
             install.disabled = false;
+            openFolderBtn.disabled = false;
             toast(`No se pudo iniciar el instalador: ${errorMessage(error)}`, "error");
           }
         });
-        buttonHost.append(install, el("span", "card-note", "Se cerrará la aplicación al instalar."));
+        const openFolderBtn = el("button", "btn btn-small", "Abrir carpeta");
+        openFolderBtn.type = "button";
+        openFolderBtn.addEventListener("click", async () => {
+          if (bridge.openExternal) {
+            bridge.openExternal(`file:///${lastDownload.filePath.replace(/\\/g, "/")}`);
+          } else {
+            toast("No se pudo abrir la carpeta.", "error");
+          }
+        });
+        wrapper.append(install, openFolderBtn);
+        wrapper.append(el("span", "card-note", "Se cerrará la aplicación al instalar."));
+        buttonHost.append(wrapper);
       } else if (lastDownload) {
-        buttonHost.append(
+        const wrapper = el("div", "update-install-actions");
+        const openFolderBtn = el("button", "btn btn-small btn-primary", "Abrir carpeta del instalador");
+        openFolderBtn.type = "button";
+        openFolderBtn.addEventListener("click", () => {
+          window.open(`file:///${lastDownload.filePath.replace(/\\/g, "/")}`, "_blank");
+        });
+        wrapper.append(openFolderBtn);
+        wrapper.append(
           el(
             "span",
             "card-note",
-            `Instalador descargado en ${lastDownload.filePath}. Ejecútalo para actualizar (fuera de la app de escritorio la instalación es manual).`,
+            `Instalador descargado: ${lastDownload.filePath}. Ejecútalo manualmente para actualizar.`,
           ),
         );
+        buttonHost.append(wrapper);
       }
     }
 
