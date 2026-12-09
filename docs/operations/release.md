@@ -127,20 +127,20 @@ step once `gh` is ready.
 
 ## Commands Reference
 
-| Command                              | Description                                                                                          |
-| ------------------------------------ | ---------------------------------------------------------------------------------------------------- |
-| `bun run sync:canary`                | Validate (typecheck + test + test:node) and push `canary` to GitHub + `local-audit` (no binaries).   |
-| `bun run release:canary`             | `sync:canary` **plus** build installers and publish a GitHub **Pre-release** `canary-YYYYMMDD-HHmm`.  |
-| `bun run promote:stable`             | Promote `canary` → `main` with verification, merge `--no-ff`, push, return to `canary` (no binaries). |
-| `bun run promote:stable --tag`       | Same + create version/date tag.                                                                      |
-| `bun run release:stable`             | Promote + tag **plus** build installers and publish the **official** GitHub Release (`--latest`).     |
+| Command                        | Description                                                                                           |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| `bun run sync:canary`          | Validate (typecheck + test + test:node) and push `canary` to GitHub + `local-audit` (no binaries).    |
+| `bun run release:canary`       | `sync:canary` **plus** build installers and publish a GitHub **Pre-release** `canary-YYYYMMDD-HHmm`.  |
+| `bun run promote:stable`       | Promote `canary` → `main` with verification, merge `--no-ff`, push, return to `canary` (no binaries). |
+| `bun run promote:stable --tag` | Same + create version/date tag.                                                                       |
+| `bun run release:stable`       | Promote + tag **plus** build installers and publish the **official** GitHub Release (`--latest`).     |
 
 Low-level equivalents:
 
-| Command                                                        | What it runs                        |
-| -------------------------------------------------------------- | ----------------------------------- |
-| `bun run scripts/release-channel.ts sync:canary --release`     | `release:canary`                    |
-| `bun run scripts/release-channel.ts promote:stable --release`  | `release:stable` (tag auto-enabled) |
+| Command                                                       | What it runs                        |
+| ------------------------------------------------------------- | ----------------------------------- |
+| `bun run scripts/release-channel.ts sync:canary --release`    | `release:canary`                    |
+| `bun run scripts/release-channel.ts promote:stable --release` | `release:stable` (tag auto-enabled) |
 
 ## Branch Protection Rules (configure on GitHub)
 
@@ -160,10 +160,10 @@ For `canary` (Development):
 
 ## Remotes
 
-| Remote         | URL                                                   | Purpose             |
-| -------------- | ----------------------------------------------------- | ------------------- |
-| `origin`       | `https://github.com/vxnez/tiklive-multichat.git`      | Primary GitHub      |
-| `local-audit`  | `C:\Users\vaan.afk\Documents\LIVE\_audit\tiklive`     | Local disk backup   |
+| Remote        | URL                                               | Purpose           |
+| ------------- | ------------------------------------------------- | ----------------- |
+| `origin`      | `https://github.com/vxnez/tiklive-multichat.git`  | Primary GitHub    |
+| `local-audit` | `C:\Users\vaan.afk\Documents\LIVE\_audit\tiklive` | Local disk backup |
 
 Both remotes receive all pushes from `sync:canary` and `promote:stable`.
 
@@ -178,10 +178,10 @@ bun run tauri:build      # NSIS + MSI under src-tauri/target/release/bundle/
 
 ## Secrets required in GitHub repository settings
 
-| Secret                         | Purpose                                       |
-| ------------------------------ | --------------------------------------------- |
-| `TAURI_SIGNING_PRIVATE_KEY`    | Code signing key for Tauri (optional)         |
-| `TAURI_SIGNING_KEY_PASSWORD`   | Password for signing key                      |
+| Secret                       | Purpose                               |
+| ---------------------------- | ------------------------------------- |
+| `TAURI_SIGNING_PRIVATE_KEY`  | Code signing key for Tauri (optional) |
+| `TAURI_SIGNING_KEY_PASSWORD` | Password for signing key              |
 
 ## Troubleshooting
 

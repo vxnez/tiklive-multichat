@@ -16,7 +16,8 @@ const PERSIST_DEBOUNCE_MS = 250;
 
 export type CounterValues = Readonly<Record<string, number>>;
 
-const isCount = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0;
+const isCount = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value) && value >= 0;
 
 /** Applies one counter operation to a current value. `reset` is handled by the caller (key removed). */
 const fold = (op: CounterOp, current: number, value: number): number => {

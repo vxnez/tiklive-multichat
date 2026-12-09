@@ -22,11 +22,13 @@ const rewardRequest = (over: Partial<SaveRewardRequest> = {}): SaveRewardRequest
   ...over,
 });
 
-async function makeManager(options: {
-  debit?: (username: string, userId: string, amount: number) => Promise<DebitResult>;
-  now?: () => number;
-  rewards?: Array<Partial<SaveRewardRequest>>;
-} = {}) {
+async function makeManager(
+  options: {
+    debit?: (username: string, userId: string, amount: number) => Promise<DebitResult>;
+    now?: () => number;
+    rewards?: Array<Partial<SaveRewardRequest>>;
+  } = {},
+) {
   const store = await RewardStore.load(undefined);
   for (const reward of options.rewards ?? []) await store.upsert(rewardRequest(reward));
   const manager = new RewardManager({
@@ -42,10 +44,12 @@ describe("RewardStore", () => {
   it("normalizes title clashes and keeps ids stable on update", async () => {
     const { store } = await makeManager({ rewards: [{ title: "Elegir canción" }] });
     const original = store.rewards[0]!;
-    await expect(Promise.resolve(store.upsert(rewardRequest({ title: "  elegir   canción " })))).rejects.toThrowError(
-      /already exists/,
+    await expect(
+      Promise.resolve(store.upsert(rewardRequest({ title: "  elegir   canción " }))),
+    ).rejects.toThrowError(/already exists/);
+    const updated = await store.upsert(
+      rewardRequest({ id: original.id, title: "Elegir canción", cost: 250 }),
     );
-    const updated = await store.upsert(rewardRequest({ id: original.id, title: "Elegir canción", cost: 250 }));
     expect(updated.id).toBe(original.id);
     expect(store.rewards.length).toBe(1);
     expect(store.rewards[0]!.cost).toBe(250);
@@ -99,8 +103,7 @@ describe("RewardManager.matchChat", () => {
     });
     expect(manager.matchChat("!canjear")).toBeUndefined();
     expect(manager.matchChat("!canjear fantasma")).toBeUndefined();
-    expect(manager.matchChat("quiero !canjear viva"))
-      .toBeUndefined();
+    expect(manager.matchChat("quiero !canjear viva")).toBeUndefined();
     expect(manager.matchChat("!seca")).toBeUndefined();
     expect(manager.matchChat("!canjear seca")).toBeUndefined();
     expect(manager.matchChat("!otra")).toBeUndefined();
@@ -144,7 +147,10 @@ describe("RewardManager.redeem", () => {
   });
 
   it("maps unknown viewers and a missing points board", async () => {
-    const { manager, store } = await makeManager({ rewards: [{}], debit: async () => ({ _tag: "unknown-user" }) });
+    const { manager, store } = await makeManager({
+      rewards: [{}],
+      debit: async () => ({ _tag: "unknown-user" }),
+    });
     const ghost = await manager.redeem(store.rewards[0]!, { id: "x", nickname: "X" }, "chat");
     expect(ghost.ok).toBe(false);
     if (!ghost.ok) expect(ghost.reason).toBe("unknown-user");

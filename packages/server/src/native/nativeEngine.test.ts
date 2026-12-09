@@ -19,7 +19,10 @@ import {
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-const withEnv = async <T>(updates: Record<string, string | undefined>, run: () => T | Promise<T>): Promise<T> => {
+const withEnv = async <T>(
+  updates: Record<string, string | undefined>,
+  run: () => T | Promise<T>,
+): Promise<T> => {
   const previous = new Map<string, string | undefined>();
   for (const key of Object.keys(updates)) previous.set(key, process.env[key]);
   for (const [key, value] of Object.entries(updates)) {
@@ -64,9 +67,12 @@ describe("nativeEngine binary lookup", () => {
     await withEnv({ TIKLIVE_NATIVE_DISABLED: "1" }, () => {
       expect(nativeBinaryPath()).toBeUndefined();
     });
-    await withEnv({ TIKLIVE_NATIVE_DISABLED: undefined, TIKLIVE_NATIVE_BIN: join(tmpdir(), "definitely-missing-xyz") }, () => {
-      expect(nativeBinaryPath()).toBeUndefined();
-    });
+    await withEnv(
+      { TIKLIVE_NATIVE_DISABLED: undefined, TIKLIVE_NATIVE_BIN: join(tmpdir(), "definitely-missing-xyz") },
+      () => {
+        expect(nativeBinaryPath()).toBeUndefined();
+      },
+    );
   });
 
   it("rejects with NativeUnavailableError when nothing can run", async () => {
@@ -84,7 +90,9 @@ describe("nativeEngine binary lookup", () => {
       expect(nativeBinaryPath()).toBe(fake);
       // Whatever the OS says about the bogus file, the bridge surfaces it as
       // NativeUnavailableError (spawn error) or a failed run — both fall back.
-      const outcome = await runNative(["zip-export", "--bundle", fake, "--output", fake]).catch((error) => error);
+      const outcome = await runNative(["zip-export", "--bundle", fake, "--output", fake]).catch(
+        (error) => error,
+      );
       const unusable =
         outcome instanceof NativeUnavailableError || (typeof outcome === "object" && "code" in outcome);
       expect(unusable).toBe(true);

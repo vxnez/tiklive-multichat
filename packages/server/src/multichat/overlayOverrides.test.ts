@@ -26,7 +26,7 @@ describe("parseSource / assembleSource", () => {
     const parsed = parseSource(factory);
     expect(parsed.css).toBe("body { color: #fff; }");
     expect(parsed.js).toBe('import { TikLive } from "/tiklive.js";');
-    expect(parsed.html).toContain("<div id=\"chat\"></div>");
+    expect(parsed.html).toContain('<div id="chat"></div>');
     expect(parsed.html).not.toContain("color: #fff");
     expect(parsed.html).toContain("/*__TIKLIVE_CSS__*/");
     expect(parsed.html).toContain("//__TIKLIVE_JS__");
@@ -41,7 +41,7 @@ describe("parseSource / assembleSource", () => {
     expect(served).toContain('<script type="module">');
     expect(served).not.toContain("__TIKLIVE_");
     // Structure outside the two blocks survives untouched.
-    expect(served).toContain("<div id=\"chat\"></div>");
+    expect(served).toContain('<div id="chat"></div>');
   });
 
   it("leaves documents without style/module blocks intact", () => {
@@ -59,7 +59,7 @@ describe("parseSource / assembleSource", () => {
       js: "b();",
     });
     expect(served).toContain("<style>\na { }\n</style>");
-    expect(served).toContain("<script type=\"module\">\nb();\n</script>");
+    expect(served).toContain('<script type="module">\nb();\n</script>');
     expect(served.indexOf("<style>")).toBeLessThan(served.indexOf("</body>"));
   });
 
@@ -79,7 +79,8 @@ describe("parseSource / assembleSource", () => {
 
 describe("name whitelist", () => {
   it("accepts only the six customizable overlays", () => {
-    for (const name of ["chat", "alerts", "goal", "leaderboard", "poll", "wheel"]) expect(isOverlayName(name)).toBe(true);
+    for (const name of ["chat", "alerts", "goal", "leaderboard", "poll", "wheel"])
+      expect(isOverlayName(name)).toBe(true);
     for (const name of ["timer", "../chat", "chat.html", "CHAT", ""]) expect(isOverlayName(name)).toBe(false);
   });
 

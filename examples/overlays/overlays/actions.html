@@ -174,6 +174,25 @@
           return { enabled: true, volume: 1 };
         }
       }
+      // Local playback setting: whether web audio fallback plays in browser/OBS sources
+      // when native audio is available. Controlled from the dashboard's Audio settings.
+      const LOCAL_PLAYBACK_KEY = "tiklive.localPlayback";
+      function readLocalPlaybackEnabled() {
+        try {
+          const saved = localStorage.getItem(LOCAL_PLAYBACK_KEY);
+          return saved === null ? true : saved === "true";
+        } catch {
+          return true;
+        }
+      }
+      let localPlaybackEnabled = readLocalPlaybackEnabled();
+      // Listen for changes from the dashboard
+      window.addEventListener("storage", (e) => {
+        if (e.key === LOCAL_PLAYBACK_KEY) localPlaybackEnabled = readLocalPlaybackEnabled();
+      });
+      window.addEventListener("tiklive:localPlayback", (e) => {
+        localPlaybackEnabled = e.detail;
+      });
       function savedUsername() {
         try {
           const saved = localStorage.getItem(USERNAME_KEY) ?? "";
@@ -389,7 +408,8 @@
         let stop = null;
         void nativePlay(url, step.volume).then((ok) => {
           if (ok) return finish();
-          if (!signal.aborted) stop = playWebSound(url, step.volume, finish);
+          // Only fall back to web audio if local playback is enabled
+          if (!signal.aborted && localPlaybackEnabled) stop = playWebSound(url, step.volume, finish);
         });
         return () => {
           if (stop) stop();
@@ -415,7 +435,11 @@
           media = document.createElement("video");
           media.playsInline = true;
           media.autoplay = true;
-          media.volume = level(step.volume);
+          // In the desktop app with native audio, mute the video element to avoid
+          // duplicate audio (WebView2 vs WASAPI). The audio track should be played
+          // as a separate sound step via the native queue.
+          media.muted = nativeAudio;
+          media.volume = nativeAudio ? 0 : level(step.volume);
           playingMedia.set(media, step.volume);
           media.addEventListener("ended", finish);
           media.addEventListener("error", finish);
@@ -491,8 +515,7 @@
           audio.addEventListener("error", () => {
             const src = audio.src;
             void (async () => {
-              let message =
-                "Piper TTS could not play this voice. Check that the model is installed.";
+              let message = "Piper TTS could not play this voice. Check that the model is installed.";
               try {
                 const response = await fetch(src, { cache: "no-store" });
                 if (!response.ok) {
@@ -539,7 +562,8 @@
         let stop = null;
         void nativePlay(url, step.volume).then((ok) => {
           if (ok) return finish();
-          if (!signal?.aborted) stop = playWeb();
+          // Only fall back to web audio if local playback is enabled
+          if (!signal?.aborted && localPlaybackEnabled) stop = playWeb();
         });
         return () => {
           if (stop) stop();
@@ -551,13 +575,14 @@
           return speakPiper(step, finish, signal);
         }
         // System voices are synthesized by WebView2, so their audio lands on
-        // msedgewebview2.exe instead of the app's WASAPI session. Piper voices are the
-        // recommended choice in the desktop app, but system voices still play.
+        // msedgewebview2.exe instead of the app's WASAPI session. In the desktop app
+        // with native audio, we skip system voices entirely to avoid duplicate/rogue
+        // audio sessions. Only Piper voices (which go through nativePlay) are allowed.
         if (nativeAudio) {
-          warnOnce(
-            "native-system-voice",
-            "tiklive actions: en la app de escritorio las voces del sistema suenan en msedgewebview2.exe; para captura por aplicación usa una voz piper:…",
+          reportError(
+            "Voz del sistema omitida: en la app de escritorio usa una voz Piper (piper:…) para que el audio salga por WASAPI.",
           );
+          return finish();
         }
         const synth = window.speechSynthesis;
         if (!synth || typeof SpeechSynthesisUtterance === "undefined") {
@@ -744,7 +769,7 @@
         };
         if (!nativeAudio) return playWeb();
         void nativePlay(src, volume).then((ok) => {
-          if (!ok) playWeb();
+          if (!ok && localPlaybackEnabled) playWeb();
         });
       }
 
@@ -764,9 +789,14 @@
       let unifiedTimer;
 
       function connectUnified() {
-        if (unified && (unified.readyState === WebSocket.OPEN || unified.readyState === WebSocket.CONNECTING)) return;
+        if (unified && (unified.readyState === WebSocket.OPEN || unified.readyState === WebSocket.CONNECTING))
+          return;
         const proto = location.protocol === "https:" ? "wss:" : "ws:";
-        const query = new URLSearchParams({ subscribe: "1", platforms: "twitch,tiktok,kick,youtube", replay: "0" });
+        const query = new URLSearchParams({
+          subscribe: "1",
+          platforms: "twitch,tiktok,kick,youtube",
+          replay: "0",
+        });
         if (unifiedToken) query.set("token", unifiedToken);
         let socket;
         try {

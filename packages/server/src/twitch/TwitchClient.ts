@@ -68,7 +68,9 @@ const closeSocket = (socket: WebSocketLike | undefined) => {
   }
 };
 
-const deviceFrom = (value: unknown): { readString(key: string): string | undefined; readNumber(key: string): number | undefined } => {
+const deviceFrom = (
+  value: unknown,
+): { readString(key: string): string | undefined; readNumber(key: string): number | undefined } => {
   const object = value !== null && typeof value === "object" ? (value as Record<string, unknown>) : {};
   return {
     readString(key) {
@@ -270,7 +272,12 @@ export class TwitchClient {
       const broadcaster =
         channelLogin.toLowerCase() === tokens.account.username.toLowerCase()
           ? tokens.account
-          : await fetchTwitchUser(this.#options.clientId, tokens.accessToken, { login: channelLogin }, this.#fetch);
+          : await fetchTwitchUser(
+              this.#options.clientId,
+              tokens.accessToken,
+              { login: channelLogin },
+              this.#fetch,
+            );
       if (!broadcaster) throw new Error(`No se encontró el canal de Twitch "${channelLogin}".`);
       this.#broadcaster = broadcaster;
       this.#auth = { status: "connected", account: tokens.account, scopes: tokens.scopes };
@@ -327,7 +334,9 @@ export class TwitchClient {
     }
   }
 
-  async sendMessage(message: string): Promise<{ ok: boolean; messageId?: string; dropped?: string; error?: string }> {
+  async sendMessage(
+    message: string,
+  ): Promise<{ ok: boolean; messageId?: string; dropped?: string; error?: string }> {
     if (!this.#tokens || !this.#broadcaster) {
       return { ok: false, error: "Conecta Twitch antes de enviar mensajes." };
     }
@@ -409,9 +418,7 @@ export class TwitchClient {
       if (type === "session_welcome") {
         welcome = true;
         if (this.#openTimer) clearTimeout(this.#openTimer);
-        const session = deviceFrom(
-          (parsed.payload as Record<string, unknown> | undefined)?.session,
-        );
+        const session = deviceFrom((parsed.payload as Record<string, unknown> | undefined)?.session);
         const id = session.readString("id");
         if (!id) return;
         resetKeepalive(session.readNumber("keepalive_timeout_seconds") ?? 10);
@@ -454,7 +461,9 @@ export class TwitchClient {
         return;
       }
       if (type === "revocation") {
-        const subscription = deviceFrom((parsed.payload as Record<string, unknown> | undefined)?.subscription);
+        const subscription = deviceFrom(
+          (parsed.payload as Record<string, unknown> | undefined)?.subscription,
+        );
         const subscriptionType = subscription.readString("type") ?? "unknown";
         this.#setStatus({
           warnings: [...this.#status.warnings, `Twitch revocó la suscripción ${subscriptionType}.`],
@@ -471,7 +480,7 @@ export class TwitchClient {
         const normalized = normalizeTwitchNotification(
           (parsed.payload as Record<string, unknown> | undefined)?.subscription as Record<string, unknown>,
           (event ?? {}) as Record<string, unknown>,
-          parsed.metadata as Record<string, unknown> | undefined ?? {},
+          (parsed.metadata as Record<string, unknown> | undefined) ?? {},
           this.#tokens?.account,
           this.#now(),
         );
@@ -590,9 +599,7 @@ export class TwitchClient {
         if (result.status === "enabled") subscribed.push(definition.type);
         else warnings.push(`${definition.type}: ${result.status}`);
       } catch (cause) {
-        warnings.push(
-          `${definition.type}: ${cause instanceof Error ? cause.message : String(cause)}`,
-        );
+        warnings.push(`${definition.type}: ${cause instanceof Error ? cause.message : String(cause)}`);
       }
     }
     this.#setStatus({
@@ -653,10 +660,12 @@ export class TwitchClient {
   }
 }
 
-function parseSocketData(data: unknown): {
-  metadata?: Record<string, unknown>;
-  payload?: Record<string, unknown>;
-} | undefined {
+function parseSocketData(data: unknown):
+  | {
+      metadata?: Record<string, unknown>;
+      payload?: Record<string, unknown>;
+    }
+  | undefined {
   let text: string | undefined;
   if (typeof data === "string") text = data;
   else if (data instanceof ArrayBuffer) text = new TextDecoder().decode(data);

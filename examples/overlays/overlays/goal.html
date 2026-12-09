@@ -92,7 +92,13 @@
         const token = params.get("token");
         const scheme = location.protocol === "https:" ? "wss:" : "ws:";
         const types =
-          metric === "viewers" ? "viewers" : metric === "diamonds" ? "gift" : metric === "likes" ? "like" : metric;
+          metric === "viewers"
+            ? "viewers"
+            : metric === "diamonds"
+              ? "gift"
+              : metric === "likes"
+                ? "like"
+                : metric;
         const wsUrl = `${scheme}//${location.host}/ws/multichat?subscribe=1&replay=1&types=${types}${
           token ? `&token=${encodeURIComponent(token)}` : ""
         }`;

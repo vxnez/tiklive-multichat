@@ -95,7 +95,8 @@ export class ObsClient {
       const item = object(scene);
       return typeof item?.sceneName === "string" ? [item.sceneName] : [];
     });
-    const current = typeof data.currentProgramSceneName === "string" ? data.currentProgramSceneName : undefined;
+    const current =
+      typeof data.currentProgramSceneName === "string" ? data.currentProgramSceneName : undefined;
     this.#setStatus({ scenes: names, ...(current ? { currentScene: current } : {}) });
     return names;
   }
@@ -112,7 +113,13 @@ export class ObsClient {
     return items.flatMap((entry) => {
       const item = object(entry);
       return typeof item?.inputName === "string" && typeof item?.sceneItemId === "number"
-        ? [{ sceneItemId: item.sceneItemId, inputName: item.inputName, enabled: item.sceneItemEnabled === true }]
+        ? [
+            {
+              sceneItemId: item.sceneItemId,
+              inputName: item.inputName,
+              enabled: item.sceneItemEnabled === true,
+            },
+          ]
         : [];
     });
   }
@@ -340,7 +347,9 @@ export class ObsClient {
 }
 
 export function obsAuth(password: string, salt: string, challenge: string): string {
-  const secret = createHash("sha256").update(password + salt).digest("base64");
+  const secret = createHash("sha256")
+    .update(password + salt)
+    .digest("base64");
   return createHmac("sha256", secret).update(challenge).digest("base64");
 }
 
@@ -352,7 +361,9 @@ function parse(data: unknown): { op?: number; d?: unknown } | undefined {
   if (!text) return undefined;
   try {
     const parsed = object(JSON.parse(text));
-    return parsed ? { ...(typeof parsed.op === "number" ? { op: parsed.op } : {}), ...(parsed.d ? { d: parsed.d } : {}) } : undefined;
+    return parsed
+      ? { ...(typeof parsed.op === "number" ? { op: parsed.op } : {}), ...(parsed.d ? { d: parsed.d } : {}) }
+      : undefined;
   } catch {
     return undefined;
   }

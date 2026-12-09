@@ -1201,7 +1201,7 @@ describe("overlay customization", () => {
       expect(body).toMatchObject({ name: "chat", customized: false });
       expect(String(body.css)).toContain(".chat { color: red; }");
       expect(String(body.js)).toContain('import { TikLive } from "/tiklive.js"');
-      expect(String(body.html)).toContain("<div id=\"chat\"></div>");
+      expect(String(body.html)).toContain('<div id="chat"></div>');
       // The parts stay injectable back into the structure.
       expect(String(body.html)).toContain("/*__TIKLIVE_CSS__*/");
       expect(String(body.html)).toContain("//__TIKLIVE_JS__");
@@ -1213,7 +1213,7 @@ describe("overlay customization", () => {
     const dataDir = makeOverlayDataDir();
     return serve({ staticDir: site, dataDir }, async (base) => {
       const saved = await putSource(base, "chat", {
-        html: "<!doctype html><html><head></head><body><div id=\"chat\"></div></body></html>",
+        html: '<!doctype html><html><head></head><body><div id="chat"></div></body></html>',
         css: ".chat { color: lime; }",
         js: 'import { TikLive } from "/tiklive.js";\nnew TikLive("demo");',
       });
@@ -1228,7 +1228,7 @@ describe("overlay customization", () => {
       expect(served.status).toBe(200);
       const body = await served.text();
       expect(body).toContain(".chat { color: lime; }");
-      expect(body).toContain("<script type=\"module\">");
+      expect(body).toContain('<script type="module">');
       expect(body).toContain('import { TikLive } from "/tiklive.js"');
       expect(body).not.toContain("color: red");
 
@@ -1260,7 +1260,7 @@ describe("overlay customization", () => {
       const body = await (await fetch(`${base.http}/overlays/chat.html`)).text();
       expect(body).toContain("<style>");
       expect(body).toContain(".chat { outline: 1px solid; }");
-      expect(body).toContain("<script type=\"module\">");
+      expect(body).toContain('<script type="module">');
       expect(body).toContain("console.log(1);");
       expect(body.indexOf("</body>")).toBeGreaterThan(body.indexOf("<script"));
     });
@@ -1829,9 +1829,7 @@ describe("local TTS API", () => {
       expect((await fetch(`${base.http}/api/tts/speak?text=hola`)).status).toBe(400);
       expect((await fetch(`${base.http}/api/tts/speak?voice=nope`)).status).toBe(400);
       const long = `x`.repeat(601);
-      expect(
-        (await fetch(`${base.http}/api/tts/speak?voice=nope&text=${long}`)).status,
-      ).toBe(413);
+      expect((await fetch(`${base.http}/api/tts/speak?voice=nope&text=${long}`)).status).toBe(413);
     });
   });
 
@@ -1839,35 +1837,37 @@ describe("local TTS API", () => {
     const root = missingPiper();
     return serve({ piperDir: root, voicesDirs: [], token: "s3cret" }, async (base) => {
       expect((await fetch(`${base.http}/api/tts/speak?voice=nope&text=hola`)).status).toBe(401);
-      const res = await fetch(
-        `${base.http}/api/tts/speak?voice=nope&text=hola&token=s3cret`,
-      );
+      const res = await fetch(`${base.http}/api/tts/speak?voice=nope&text=hola&token=s3cret`);
       // Auth passed; the missing runtime is the only reason it isn't audio.
       expect(res.status).toBe(503);
     });
   });
 
-  it.live("returns a WAV from the bundled runtime and voice", () => {
-    return serve({}, async (base) => {
-      const status = (await (await fetch(`${base.http}/api/tts/voices`)).json()) as Msg;
-      if (!status.available) return;
-      const res = await fetch(
-        `${base.http}/api/tts/speak?voice=es_MX-claude-high&text=${encodeURIComponent("Hola desde TikLive")}`,
-      );
-      expect(res.status).toBe(200);
-      expect(res.headers.get("content-type")).toBe("audio/wav");
-      const bytes = new Uint8Array(await res.arrayBuffer());
-      expect(bytes.length).toBeGreaterThan(1000);
-      expect(String.fromCharCode(...bytes.slice(0, 4))).toBe("RIFF");
+  it.live(
+    "returns a WAV from the bundled runtime and voice",
+    () => {
+      return serve({}, async (base) => {
+        const status = (await (await fetch(`${base.http}/api/tts/voices`)).json()) as Msg;
+        if (!status.available) return;
+        const res = await fetch(
+          `${base.http}/api/tts/speak?voice=es_MX-claude-high&text=${encodeURIComponent("Hola desde TikLive")}`,
+        );
+        expect(res.status).toBe(200);
+        expect(res.headers.get("content-type")).toBe("audio/wav");
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        expect(bytes.length).toBeGreaterThan(1000);
+        expect(String.fromCharCode(...bytes.slice(0, 4))).toBe("RIFF");
 
-      // Sanitized to nothing: the endpoint refuses it instead of returning a silent file.
-      const blank = await fetch(
-        `${base.http}/api/tts/speak?voice=es_MX-claude-high&text=${encodeURIComponent("   ")}`,
-      );
-      expect(blank.status).toBe(400);
-      expect((await blank.json()) as Msg).toMatchObject({ error: expect.stringContaining("text") });
-    });
-  }, { timeout: 30_000 });
+        // Sanitized to nothing: the endpoint refuses it instead of returning a silent file.
+        const blank = await fetch(
+          `${base.http}/api/tts/speak?voice=es_MX-claude-high&text=${encodeURIComponent("   ")}`,
+        );
+        expect(blank.status).toBe(400);
+        expect((await blank.json()) as Msg).toMatchObject({ error: expect.stringContaining("text") });
+      });
+    },
+    { timeout: 30_000 },
+  );
 });
 
 describe("viewer points API", () => {

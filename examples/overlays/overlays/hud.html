@@ -1,0 +1,1188 @@
+<!doctype html>
+<!--
+  HUD Overlay: Floating transparent window showing unified multichat feed and active viewers.
+  Designed for the TikLive Multichat desktop app (Tauri v2).
+  Loaded as http://127.0.0.1:8090/overlays/hud.html inside the `hud-overlay` WebView window.
+  Options: &token=… if the server requires one
+-->
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>TikLive HUD</title>
+    <style>
+      :root {
+        --bg: rgba(16, 16, 22, var(--hud-opacity, 0.85));
+        --bg-hover: rgba(20, 20, 28, var(--hud-opacity, 0.85));
+        --surface: rgba(24, 24, 32, var(--hud-opacity, 0.85));
+        --line: rgba(255, 255, 255, 0.08);
+        --line-strong: rgba(255, 255, 255, 0.15);
+        --text: #f0f0f5;
+        --muted: #9aa0aa;
+        --faint: rgba(255, 255, 255, 0.06);
+        --accent: #7c5cff;
+        --accent-soft: rgba(124, 92, 255, 0.18);
+        --success: #22c55e;
+        --warning: #facc15;
+        --danger: #ef4444;
+        --radius: 12px;
+        --radius-sm: 8px;
+        --shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+        --font: system-ui, -apple-system, "Segoe UI", sans-serif;
+        --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        height: 100%;
+        width: 100%;
+        background: transparent;
+        font-family: var(--font);
+        color: var(--text);
+        overflow: hidden;
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+      }
+
+      body {
+        background: var(--bg);
+        backdrop-filter: blur(20px) saturate(180%);
+        -webkit-backdrop-filter: blur(20px) saturate(180%);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+      }
+
+      /* Click-through mode: all pointer events pass through */
+      body.click-through,
+      body.click-through * {
+        pointer-events: none !important;
+      }
+
+      body.click-through .hud-drag-handle,
+      body.click-through .hud-drag-handle * {
+        pointer-events: auto !important;
+      }
+
+      /* Drag handle - always visible when not click-through */
+      .hud-drag-handle {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 28px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 12px;
+        cursor: move;
+        user-select: none;
+        z-index: 100;
+        border-radius: var(--radius) var(--radius) 0 0;
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.04), transparent);
+        border-bottom: 1px solid var(--line);
+      }
+
+      .hud-drag-handle.hidden {
+        display: none;
+      }
+
+      .hud-drag-title {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+      }
+
+      .hud-drag-title svg {
+        width: 14px;
+        height: 14px;
+        stroke: var(--accent);
+      }
+
+      .hud-drag-controls {
+        display: flex;
+        gap: 4px;
+      }
+
+      .hud-drag-btn {
+        width: 24px;
+        height: 24px;
+        border: none;
+        border-radius: 6px;
+        background: var(--surface);
+        color: var(--muted);
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition:
+          background 0.15s,
+          color 0.15s;
+      }
+
+      .hud-drag-btn:hover {
+        background: var(--accent-soft);
+        color: var(--accent);
+      }
+
+      .hud-drag-btn svg {
+        width: 14px;
+        height: 14px;
+      }
+
+      /* Main layout */
+      .hud-container {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+        overflow: hidden;
+      }
+
+      .hud-content {
+        flex: 1;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        padding: 8px;
+        margin-top: 4px; /* Account for drag handle */
+      }
+
+      /* Viewer bar - compact top bar with per-platform viewer counts */
+      .hud-viewer-bar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 10px;
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: var(--radius-sm);
+        margin-bottom: 8px;
+        flex-wrap: wrap;
+        min-height: 36px;
+      }
+
+      .viewer-item {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 2px 8px;
+        background: var(--faint);
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 500;
+        white-space: nowrap;
+      }
+
+      .viewer-item .platform-icon {
+        width: 16px;
+        height: 16px;
+        flex-shrink: 0;
+      }
+
+      .viewer-item .count {
+        font-variant-numeric: tabular-nums;
+        color: var(--text);
+      }
+
+      .viewer-item.total {
+        background: var(--accent-soft);
+        border: 1px solid var(--accent);
+        color: var(--accent);
+      }
+
+      .viewer-item.total .count {
+        color: var(--accent);
+      }
+
+      .viewer-divider {
+        width: 1px;
+        height: 16px;
+        background: var(--line);
+        margin: 0 4px;
+      }
+
+      /* Feed list */
+      .hud-feed {
+        flex: 1;
+        overflow-y: auto;
+        padding: 4px;
+        margin: 0 -4px;
+      }
+
+      .hud-feed::-webkit-scrollbar {
+        width: 6px;
+      }
+
+      .hud-feed::-webkit-scrollbar-track {
+        background: transparent;
+      }
+
+      .hud-feed::-webkit-scrollbar-thumb {
+        background: var(--line-strong);
+        border-radius: 3px;
+      }
+
+      .hud-feed::-webkit-scrollbar-thumb:hover {
+        background: var(--accent);
+      }
+
+      .feed-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column-reverse; /* Newest at bottom */
+      }
+
+      .feed-item {
+        display: flex;
+        gap: 10px;
+        padding: 8px 10px;
+        border-radius: var(--radius-sm);
+        background: var(--surface);
+        border: 1px solid var(--line);
+        margin-bottom: 6px;
+        animation: slideUp 0.25s ease-out;
+        min-width: 0;
+      }
+
+      @keyframes slideUp {
+        from {
+          opacity: 0;
+          transform: translateY(10px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      .feed-item.own-message {
+        border-color: var(--accent);
+        background: var(--accent-soft);
+      }
+
+      .feed-avatar {
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        object-fit: cover;
+        flex-shrink: 0;
+        background: var(--faint);
+      }
+
+      .feed-avatar-fallback {
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        background: var(--accent-soft);
+        color: var(--accent);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 700;
+        font-size: 13px;
+        flex-shrink: 0;
+      }
+
+      .feed-body {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .feed-header {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .feed-name {
+        font-weight: 600;
+        font-size: 13px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .feed-platform {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        padding: 1px 6px;
+        border-radius: 999px;
+        font-size: 10px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.3px;
+        white-space: nowrap;
+      }
+
+      .feed-platform svg {
+        width: 11px;
+        height: 11px;
+      }
+
+      .feed-platform.tiktok {
+        background: rgba(255, 0, 128, 0.18);
+        color: #ff4d94;
+      }
+      .feed-platform.twitch {
+        background: rgba(100, 65, 165, 0.18);
+        color: #8b5cf6;
+      }
+      .feed-platform.kick {
+        background: rgba(0, 230, 118, 0.18);
+        color: #14e676;
+      }
+      .feed-platform.youtube {
+        background: rgba(255, 0, 0, 0.18);
+        color: #ff3b30;
+      }
+
+      .feed-type-badge {
+        padding: 1px 5px;
+        border-radius: 4px;
+        font-size: 9.5px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.3px;
+        white-space: nowrap;
+      }
+
+      .feed-type-badge.chat {
+        background: rgba(124, 92, 255, 0.18);
+        color: var(--accent);
+      }
+      .feed-type-badge.gift {
+        background: rgba(255, 209, 102, 0.18);
+        color: #ffd166;
+      }
+      .feed-type-badge.follow {
+        background: rgba(127, 220, 255, 0.18);
+        color: #7fdcff;
+      }
+      .feed-type-badge.subscribe {
+        background: rgba(255, 122, 217, 0.18);
+        color: #ff7ad9;
+      }
+      .feed-type-badge.share {
+        background: rgba(157, 255, 157, 0.18);
+        color: #9dff9d;
+      }
+      .feed-type-badge.bits {
+        background: rgba(255, 209, 102, 0.18);
+        color: #ffd166;
+      }
+      .feed-type-badge.raid {
+        background: rgba(127, 220, 255, 0.18);
+        color: #7fdcff;
+      }
+      .feed-type-badge.special {
+        background: rgba(255, 122, 217, 0.18);
+        color: #ff7ad9;
+      }
+
+      .feed-text {
+        font-size: 12.5px;
+        line-height: 1.45;
+        color: var(--text);
+        overflow-wrap: anywhere;
+        word-break: break-word;
+      }
+
+      .feed-text .gift-name {
+        font-weight: 600;
+        color: #ffd166;
+      }
+
+      .feed-text .amount {
+        font-weight: 600;
+        color: var(--warning);
+      }
+
+      .feed-time {
+        font-size: 10.5px;
+        color: var(--muted);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        margin-left: auto;
+      }
+
+      /* Empty state */
+      .feed-empty {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        height: 100%;
+        color: var(--muted);
+        text-align: center;
+        padding: 20px;
+      }
+
+      .feed-empty svg {
+        width: 48px;
+        height: 48px;
+        stroke: var(--faint);
+        margin-bottom: 12px;
+      }
+
+      .feed-empty p {
+        margin: 0;
+        font-size: 13px;
+      }
+
+      /* Resize handle */
+      .hud-resize-handle {
+        position: absolute;
+        bottom: 0;
+        right: 0;
+        width: 20px;
+        height: 20px;
+        cursor: se-resize;
+        opacity: 0;
+        transition: opacity 0.15s;
+        z-index: 50;
+      }
+
+      .hud-resize-handle:hover {
+        opacity: 1;
+      }
+
+      body:not(.click-through) .hud-resize-handle:hover {
+        opacity: 1;
+      }
+
+      .hud-resize-handle svg {
+        width: 16px;
+        height: 16px;
+        stroke: var(--muted);
+      }
+
+      /* Reduced motion */
+      @media (prefers-reduced-motion: reduce) {
+        .feed-item {
+          animation: none;
+        }
+      }
+
+      /* High contrast mode adjustments */
+      @media (prefers-contrast: high) {
+        :root {
+          --line: rgba(255, 255, 255, 0.3);
+          --line-strong: rgba(255, 255, 255, 0.5);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="hud-drag-handle" id="dragHandle">
+      <div class="hud-drag-title">
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.85"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+          <path d="M3 3v5h5" />
+          <path d="M12 7v5l4 2" />
+        </svg>
+        <span>TikLive HUD</span>
+      </div>
+      <div class="hud-drag-controls">
+        <button
+          class="hud-drag-btn"
+          id="btnClickThrough"
+          title="Alternar click-through (atraviesa clics)"
+          aria-label="Click-through"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.85"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path
+              d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"
+            />
+            <line x1="1" y1="1" x2="23" y2="23" />
+          </svg>
+        </button>
+        <button class="hud-drag-btn" id="btnClose" title="Ocultar HUD" aria-label="Cerrar HUD">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="hud-container">
+      <div class="hud-content">
+        <!-- Viewer bar -->
+        <div
+          class="hud-viewer-bar"
+          id="viewerBar"
+          role="status"
+          aria-live="polite"
+          aria-label="Espectadores activos por plataforma"
+        >
+          <div class="viewer-item total" id="viewerTotal">
+            <svg
+              class="platform-icon"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.85"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+              <path d="M16 3.128a4 4 0 0 1 0 7.744" />
+              <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+              <circle cx="9" cy="7" r="4" />
+            </svg>
+            <span class="label">Total</span>
+            <span class="count" id="totalViewers">0</span>
+          </div>
+          <div class="viewer-divider" aria-hidden="true"></div>
+          <div class="viewer-item" id="viewerTiktok" data-platform="tiktok">
+            <svg class="platform-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z"
+              />
+            </svg>
+            <span class="count">0</span>
+          </div>
+          <div class="viewer-item" id="viewerTwitch" data-platform="twitch">
+            <svg class="platform-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M11.571 4.714h1.715v5.143H11.57zm4.715 0H18v5.143h-1.714zM6 0L1.714 4.286v15.428h5.143V24l4.286-4.286h3.428L22.286 12V0zm14.571 11.143l-3.428 3.428h-3.429l-3 3v-3H6.857V1.714h13.714Z"
+              />
+            </svg>
+            <span class="count">0</span>
+          </div>
+          <div class="viewer-item" id="viewerKick" data-platform="kick">
+            <svg class="platform-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M1.333 0h8v5.333H12V2.667h2.667V0h8v8H20v2.667h-2.667v2.666H20V16h2.667v8h-8v-2.667H12v-2.666H9.333V24h-8Z"
+              />
+            </svg>
+            <span class="count">0</span>
+          </div>
+          <div class="viewer-item" id="viewerYoutube" data-platform="youtube">
+            <svg class="platform-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"
+              />
+            </svg>
+            <span class="count">0</span>
+          </div>
+        </div>
+
+        <!-- Feed -->
+        <div class="hud-feed" id="feedContainer">
+          <ul
+            class="feed-list"
+            id="feedList"
+            role="log"
+            aria-live="polite"
+            aria-label="Feed de chat y eventos"
+          ></ul>
+          <div class="feed-empty" id="feedEmpty">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z" />
+              <path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1" />
+            </svg>
+            <p>Esperando eventos…<br />Conecta una plataforma para ver el feed</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="hud-resize-handle" id="resizeHandle" aria-label="Redimensionar">
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.5"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path d="M19 5v14M5 19h14M15 9l-6 6" />
+      </svg>
+    </div>
+
+    <script type="module">
+      import { TikLive } from "/tiklive.js";
+
+      // ---- Config & State ----
+      const params = new URLSearchParams(location.search);
+      const token = params.get("token") || "";
+      const wsScheme = location.protocol === "https:" ? "wss:" : "ws:";
+      const withToken = (path) =>
+        token ? `${path}${path.includes("?") ? "&" : "?"}token=${encodeURIComponent(token)}` : path;
+
+      const state = {
+        viewers: { tiktok: 0, twitch: 0, kick: 0, youtube: 0, total: 0 },
+        feed: [],
+        maxFeedItems: 100,
+        ws: null,
+        wsAttempts: 0,
+        isClickThrough: false,
+        dragState: null,
+        resizeState: null,
+      };
+
+      // ---- DOM ----
+      const $ = (id) => document.getElementById(id);
+      const dragHandle = $("dragHandle");
+      const resizeHandle = $("resizeHandle");
+      const btnClickThrough = $("btnClickThrough");
+      const btnClose = $("btnClose");
+      const feedList = $("feedList");
+      const feedEmpty = $("feedEmpty");
+      const viewerEls = {
+        total: $("totalViewers"),
+        tiktok: $("viewerTiktok"),
+        twitch: $("viewerTwitch"),
+        kick: $("viewerKick"),
+        youtube: $("viewerYoutube"),
+      };
+
+      // ---- Platform config ----
+      const PLATFORM_LABEL = { tiktok: "TikTok", twitch: "Twitch", kick: "Kick", youtube: "YouTube" };
+      const PLATFORM_ICON = {
+        tiktok: "#icon-tiktok",
+        twitch: "#icon-twitch",
+        kick: "#icon-kick",
+        youtube: "#icon-youtube",
+      };
+      const PLATFORM_COLOR = {
+        tiktok: "#ff4d94",
+        twitch: "#8b5cf6",
+        kick: "#14e676",
+        youtube: "#ff3b30",
+      };
+
+      const SVG_NS = "http://www.w3.org/2000/svg";
+      function platformIconEl(platform, size = 14) {
+        const ref = PLATFORM_ICON[platform];
+        if (!ref) return null;
+        const svg = document.createElementNS(SVG_NS, "svg");
+        svg.setAttribute("viewBox", "0 0 24 24");
+        svg.setAttribute("width", String(size));
+        svg.setAttribute("height", String(size));
+        svg.setAttribute("aria-hidden", "true");
+        const use = document.createElementNS(SVG_NS, "use");
+        use.setAttribute("href", ref);
+        svg.appendChild(use);
+        return svg;
+      }
+
+      function platformTagEl(platform) {
+        const tag = document.createElement("span");
+        tag.className = `feed-platform ${platform}`;
+        const icon = platformIconEl(platform, 11);
+        if (icon) tag.appendChild(icon);
+        tag.appendChild(document.createTextNode(PLATFORM_LABEL[platform] || platform));
+        return tag;
+      }
+
+      function typeBadgeEl(type) {
+        const badge = document.createElement("span");
+        badge.className = `feed-type-badge ${eventCategory(type)}`;
+        badge.textContent = typeLabel(type);
+        return badge;
+      }
+
+      function eventCategory(type) {
+        if (type === "chat") return "chat";
+        if (["gift", "giftSubscribe", "bits"].includes(type)) return "gift";
+        if (type === "follow") return "follow";
+        if (["subscribe", "resubscribe"].includes(type)) return "subscribe";
+        if (type === "share") return "share";
+        if (type === "raid") return "raid";
+        if (type === "bits") return "bits";
+        return "special";
+      }
+
+      function typeLabel(type) {
+        const labels = {
+          chat: "Chat",
+          gift: "Regalo",
+          giftSubscribe: "Sub regalada",
+          bits: "Bits",
+          follow: "Follow",
+          subscribe: "Sub",
+          resubscribe: "Resub",
+          share: "Share",
+          raid: "Raid",
+          like: "Likes",
+          join: "Entrada",
+          question: "Pregunta",
+          streamEnd: "Fin",
+        };
+        return labels[type] || type;
+      }
+
+      function nameOf(user) {
+        return user?.nickname || user?.displayName || user?.username || user?.uniqueId || "Alguien";
+      }
+
+      function giftNameEs(name) {
+        const GIFT_NAMES_ES = {
+          rose: "Rosa",
+          "finger heart": "Corazón con dedos",
+          doughnut: "Dona",
+          donut: "Dona",
+          perfume: "Perfume",
+          swan: "Cisne",
+          galaxy: "Galaxia",
+          lion: "León",
+          universe: "Universo",
+          gg: "GG",
+          "ice cream cone": "Cono de helado",
+          "ice cream": "Helado",
+          "heart me": "Quiéreme",
+          weights: "Pesas",
+          corgi: "Corgi",
+          "hand heart": "Corazón con manos",
+          sunglasses: "Lentes de sol",
+          cap: "Gorra",
+          crown: "Corona",
+          star: "Estrella",
+          heart: "Corazón",
+        };
+        const key = String(name ?? "")
+          .trim()
+          .toLowerCase()
+          .replace(/\s+/g, " ");
+        return GIFT_NAMES_ES[key] ?? name;
+      }
+
+      // ---- Viewer count updates ----
+      function updateViewerBar() {
+        viewerEls.total.textContent = state.viewers.total.toLocaleString();
+        viewerEls.tiktok.querySelector(".count").textContent = state.viewers.tiktok.toLocaleString();
+        viewerEls.twitch.querySelector(".count").textContent = state.viewers.twitch.toLocaleString();
+        viewerEls.kick.querySelector(".count").textContent = state.viewers.kick.toLocaleString();
+        viewerEls.youtube.querySelector(".count").textContent = state.viewers.youtube.toLocaleString();
+      }
+
+      function handleViewerUpdate(event) {
+        if (event.type === "viewers") {
+          const platform = event.platform;
+          if (platform && state.viewers.hasOwnProperty(platform)) {
+            state.viewers[platform] = event.viewers || 0;
+            state.viewers.total = Object.entries(state.viewers)
+              .filter(([k]) => k !== "total")
+              .reduce((sum, [, v]) => sum + v, 0);
+            updateViewerBar();
+          }
+        } else if (event.type === "viewerCount" || event.type === "viewersUpdate") {
+          // Multichat format
+          const platform = event.platform;
+          const count = event.count || event.viewers || 0;
+          if (platform && state.viewers.hasOwnProperty(platform)) {
+            state.viewers[platform] = count;
+            state.viewers.total = Object.entries(state.viewers)
+              .filter(([k]) => k !== "total")
+              .reduce((sum, [, v]) => sum + v, 0);
+            updateViewerBar();
+          }
+        }
+      }
+
+      // ---- Feed rendering ----
+      function renderFeedItem(event) {
+        const li = document.createElement("li");
+        li.className = "feed-item";
+        li.dataset.id = event.id;
+
+        // Avatar
+        let avatarEl;
+        if (event.user?.profilePictureUrl || event.user?.avatarUrl) {
+          avatarEl = document.createElement("img");
+          avatarEl.className = "feed-avatar";
+          avatarEl.src = event.user.profilePictureUrl || event.user.avatarUrl;
+          avatarEl.alt = "";
+          avatarEl.referrerPolicy = "no-referrer";
+          avatarEl.loading = "lazy";
+        } else {
+          avatarEl = document.createElement("div");
+          avatarEl.className = "feed-avatar-fallback";
+          avatarEl.textContent = nameOf(event.user).charAt(0).toUpperCase();
+        }
+
+        // Body
+        const body = document.createElement("div");
+        body.className = "feed-body";
+
+        // Header
+        const header = document.createElement("div");
+        header.className = "feed-header";
+
+        const nameEl = document.createElement("span");
+        nameEl.className = "feed-name";
+        nameEl.textContent = nameOf(event.user);
+        if (event.user?.color) nameEl.style.color = event.user.color;
+
+        header.appendChild(nameEl);
+        header.appendChild(platformTagEl(event.platform));
+        header.appendChild(typeBadgeEl(event.type));
+
+        // Time
+        const timeEl = document.createElement("span");
+        timeEl.className = "feed-time";
+        timeEl.textContent = new Date(event.timestamp).toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+        });
+        header.appendChild(timeEl);
+
+        body.appendChild(header);
+
+        // Text content based on event type
+        const textEl = document.createElement("div");
+        textEl.className = "feed-text";
+
+        switch (event.type) {
+          case "chat":
+            textEl.textContent = event.message?.text || event.message || "";
+            break;
+          case "gift":
+            const gift = event.gift || {};
+            const count = Number(gift.count || event.giftCount || event.repeatCount) || 0;
+            const giftName = gift.name || event.giftName || "Regalo";
+            textEl.innerHTML = `envió <span class="gift-name">${count > 1 ? `${count}× ` : ""}${giftNameEs(giftName)}</span>`;
+            if (gift.coins || event.giftCoins) {
+              textEl.innerHTML += ` <span class="amount">(${Number(gift.coins || event.giftCoins).toLocaleString()} monedas)</span>`;
+            }
+            break;
+          case "giftSubscribe":
+            textEl.innerHTML = `regaló <span class="amount">${event.count || 1}</span> suscripción${(event.count || 1) > 1 ? "es" : ""}`;
+            if (event.tier) textEl.innerHTML += ` <span class="amount">(${event.tier})</span>`;
+            break;
+          case "bits":
+            textEl.innerHTML = `envió <span class="amount">${Number(event.bits || 0).toLocaleString()} bits</span>`;
+            if (event.message) textEl.innerHTML += ` — "${event.message}"`;
+            break;
+          case "follow":
+            textEl.textContent = "empezó a seguirte";
+            break;
+          case "subscribe":
+            textEl.textContent = "se suscribió";
+            if (event.tier) textEl.innerHTML += ` <span class="amount">(${event.tier})</span>`;
+            break;
+          case "resubscribe":
+            textEl.innerHTML = `renovó <span class="amount">${event.months || 1}</span> mes${(event.months || 1) > 1 ? "es" : ""}`;
+            if (event.message) textEl.innerHTML += ` — "${event.message}"`;
+            break;
+          case "share":
+            textEl.textContent = "compartió la transmisión";
+            break;
+          case "raid":
+            textEl.innerHTML = `llegó en raid <span class="amount">(${Number(event.viewers || 0).toLocaleString()})</span>`;
+            break;
+          case "like":
+            textEl.innerHTML = `envió <span class="amount">${Number(event.count || 0).toLocaleString()} likes</span>`;
+            break;
+          case "join":
+            textEl.textContent = "entró al canal";
+            break;
+          case "question":
+            textEl.innerHTML = `preguntó: <span class="amount">${event.question || ""}</span>`;
+            break;
+          case "streamEnd":
+            textEl.textContent = `Fin de transmisión${event.reason ? `: ${event.reason}` : ""}`;
+            break;
+          default:
+            textEl.textContent = event.text || event.originalType || event.type;
+        }
+
+        body.appendChild(textEl);
+        li.appendChild(avatarEl);
+        li.appendChild(body);
+
+        // Highlight own messages (optional - could be based on username)
+        if (event.isSelf) li.classList.add("own-message");
+
+        return li;
+      }
+
+      function addFeedItem(event) {
+        feedEmpty.hidden = true;
+        const li = renderFeedItem(event);
+        feedList.insertBefore(li, feedList.firstChild);
+
+        // Limit feed items
+        while (feedList.children.length > state.maxFeedItems) {
+          feedList.lastElementChild?.remove();
+        }
+      }
+
+      function addFeedItems(events) {
+        for (const event of events) {
+          addFeedItem(event);
+        }
+      }
+
+      // ---- WebSocket connection ----
+      const seenEventIds = new Set();
+      const MAX_SEEN = 4000;
+
+      function rememberId(id) {
+        if (!id || seenEventIds.has(id)) return false;
+        seenEventIds.add(id);
+        if (seenEventIds.size > MAX_SEEN) {
+          const oldest = seenEventIds.values().next().value;
+          if (oldest !== undefined) seenEventIds.delete(oldest);
+        }
+        return true;
+      }
+
+      function connectWS() {
+        if (
+          state.ws &&
+          (state.ws.readyState === WebSocket.OPEN || state.ws.readyState === WebSocket.CONNECTING)
+        )
+          return;
+
+        const types =
+          "chat,gift,follow,subscribe,resubscribe,giftSubscribe,share,viewers,bits,raid,like,join,question,streamEnd,viewerCount,viewersUpdate";
+        const REPLAY_WINDOW_MS = 15000;
+        const wsUrl = `${wsScheme}//${location.host}/ws/multichat?subscribe=1&replay=1&types=${types}${token ? `&token=${encodeURIComponent(token)}` : ""}`;
+
+        let socket;
+        try {
+          socket = new WebSocket(wsUrl);
+        } catch {
+          scheduleReconnect();
+          return;
+        }
+
+        state.ws = socket;
+
+        socket.addEventListener("open", () => {
+          state.wsAttempts = 0;
+          console.log("[HUD] WebSocket connected");
+        });
+
+        socket.addEventListener("message", (wsEvent) => {
+          let msg;
+          try {
+            msg = JSON.parse(wsEvent.data);
+          } catch {
+            return;
+          }
+          if (!msg || typeof msg !== "object") return;
+
+          if (msg.type === "snapshot" || msg.type === "events") {
+            const events = Array.isArray(msg.events) ? msg.events : [];
+            for (const event of events) {
+              if (!event || !event.type) continue;
+              const id =
+                event.id ||
+                `${event.platform}:${event.type}:${event.timestamp}:${event.user?.username || event.user?.uniqueId || ""}`;
+              if (!rememberId(id)) continue;
+              const timestamp = Number(event.timestamp);
+              if (Number.isFinite(timestamp) && timestamp > 0 && timestamp < Date.now() - REPLAY_WINDOW_MS)
+                continue;
+
+              handleViewerUpdate(event);
+              addFeedItem(event);
+            }
+          }
+        });
+
+        socket.addEventListener("error", () => {
+          console.warn("[HUD] WebSocket error");
+          socket.close();
+        });
+
+        socket.addEventListener("close", () => {
+          console.log("[HUD] WebSocket closed, reconnecting...");
+          scheduleReconnect();
+        });
+      }
+
+      function scheduleReconnect() {
+        if (state.wsAttempts >= 10) return; // Max 10 attempts
+        state.wsAttempts += 1;
+        const delay = Math.min(15000, 700 * 2 ** Math.min(state.wsAttempts, 5));
+        setTimeout(connectWS, delay);
+      }
+
+      // ---- Click-through toggle ----
+      function setClickThrough(enabled) {
+        state.isClickThrough = enabled;
+        document.body.classList.toggle("click-through", enabled);
+        dragHandle.classList.toggle("hidden", enabled);
+        resizeHandle.style.display = enabled ? "none" : "block";
+        btnClickThrough.setAttribute("aria-pressed", String(enabled));
+        btnClickThrough.title = enabled
+          ? "Desactivar click-through (captura clics)"
+          : "Activar click-through (atraviesa clics)";
+
+        // Notify Tauri
+        if (window.__tikliveTauri?.invoke) {
+          window.__tikliveTauri
+            .invoke("hud_set_click_through", { clickThrough: enabled })
+            .catch(console.error);
+        }
+      }
+
+      btnClickThrough.addEventListener("click", () => {
+        setClickThrough(!state.isClickThrough);
+      });
+
+      // ---- Close button ----
+      btnClose.addEventListener("click", () => {
+        if (window.__tikliveTauri?.invoke) {
+          window.__tikliveTauri.invoke("hud_hide").catch(console.error);
+        }
+      });
+
+      // ---- Drag to move window ----
+      dragHandle.addEventListener("mousedown", (e) => {
+        if (e.button !== 0) return;
+        if (e.target.closest(".hud-drag-btn")) return; // Don't drag when clicking buttons
+        state.dragState = { startX: e.screenX, startY: e.screenY };
+        document.addEventListener("mousemove", onDragMove);
+        document.addEventListener("mouseup", onDragEnd);
+        e.preventDefault();
+      });
+
+      function onDragMove(e) {
+        if (!state.dragState) return;
+        const dx = e.screenX - state.dragState.startX;
+        const dy = e.screenY - state.dragState.startY;
+        if (window.__tikliveTauri?.invoke) {
+          window.__tikliveTauri
+            .invoke("hud_set_position", {
+              x: (window.screenX || 0) + dx,
+              y: (window.screenY || 0) + dy,
+              width: window.outerWidth,
+              height: window.outerHeight,
+            })
+            .catch(() => {});
+        }
+        state.dragState.startX = e.screenX;
+        state.dragState.startY = e.screenY;
+      }
+
+      function onDragEnd() {
+        state.dragState = null;
+        document.removeEventListener("mousemove", onDragMove);
+        document.removeEventListener("mouseup", onDragEnd);
+      }
+
+      // ---- Resize handle ----
+      resizeHandle.addEventListener("mousedown", (e) => {
+        if (e.button !== 0) return;
+        state.resizeState = {
+          startX: e.clientX,
+          startY: e.clientY,
+          startW: window.outerWidth,
+          startH: window.outerHeight,
+        };
+        document.addEventListener("mousemove", onResizeMove);
+        document.addEventListener("mouseup", onResizeEnd);
+        e.preventDefault();
+      });
+
+      function onResizeMove(e) {
+        if (!state.resizeState) return;
+        const newW = Math.max(320, state.resizeState.startW + (e.clientX - state.resizeState.startX));
+        const newH = Math.max(400, state.resizeState.startH + (e.clientY - state.resizeState.startY));
+        if (window.__tikliveTauri?.invoke) {
+          window.__tikliveTauri
+            .invoke("hud_set_position", {
+              x: window.screenX || 0,
+              y: window.screenY || 0,
+              width: newW,
+              height: newH,
+            })
+            .catch(() => {});
+        }
+      }
+
+      function onResizeEnd() {
+        state.resizeState = null;
+        document.removeEventListener("mousemove", onResizeMove);
+        document.removeEventListener("mouseup", onResizeEnd);
+      }
+
+      // ---- Opacity from Tauri ----
+      window.addEventListener("message", (event) => {
+        if (event.data?.type === "hud:opacity") {
+          document.documentElement.style.setProperty("--hud-opacity", String(event.data.value));
+        }
+      });
+
+      // Also listen for Tauri events if available
+      if (window.__tikliveTauri?.listen) {
+        window.__tikliveTauri.listen("hud:opacity", (event) => {
+          document.documentElement.style.setProperty("--hud-opacity", String(event.payload));
+        });
+      }
+
+      // ---- Init ----
+      // Load saved click-through state from Tauri
+      if (window.__tikliveTauri?.invoke) {
+        window.__tikliveTauri
+          .invoke("hud_get_click_through")
+          .then((enabled) => {
+            if (enabled) setClickThrough(true);
+          })
+          .catch(() => {});
+        window.__tikliveTauri
+          .invoke("hud_get_opacity")
+          .then((opacity) => {
+            document.documentElement.style.setProperty("--hud-opacity", String(opacity));
+          })
+          .catch(() => {});
+      }
+
+      connectWS();
+      updateViewerBar();
+    </script>
+  </body>
+</html>

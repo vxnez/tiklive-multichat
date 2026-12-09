@@ -825,10 +825,9 @@ type SoundboardPadFieldsType = typeof SoundboardPadFields.Type;
 
 /** A soundboard pad persisted in `<dataDir>/multichat/soundboard.json`. */
 export const SoundboardPad = SoundboardPadFields.check(
-  Schema.makeFilter(
-    (pad: SoundboardPadFieldsType) => pad.mediaId !== undefined || pad.url !== undefined,
-    { expected: "a soundboard pad needs mediaId or url" },
-  ),
+  Schema.makeFilter((pad: SoundboardPadFieldsType) => pad.mediaId !== undefined || pad.url !== undefined, {
+    expected: "a soundboard pad needs mediaId or url",
+  }),
 );
 export type SoundboardPad = typeof SoundboardPad.Type;
 
@@ -840,10 +839,9 @@ const SavePadFields = Schema.Struct({
 type SavePadFieldsType = typeof SavePadFields.Type;
 
 export const SaveSoundboardPadRequest = SavePadFields.check(
-  Schema.makeFilter(
-    (pad: SavePadFieldsType) => pad.mediaId !== undefined || pad.url !== undefined,
-    { expected: "a soundboard pad needs mediaId or url" },
-  ),
+  Schema.makeFilter((pad: SavePadFieldsType) => pad.mediaId !== undefined || pad.url !== undefined, {
+    expected: "a soundboard pad needs mediaId or url",
+  }),
 );
 export type SaveSoundboardPadRequest = typeof SaveSoundboardPadRequest.Type;
 
@@ -1028,8 +1026,7 @@ export const DEFAULT_UNIFIED_RULES: UnifiedRuleSet = { revision: 0, rules: [] };
 // The UI shows them with a "MODO DE PRUEBA" marker so they cannot be confused
 // with a live platform event.
 
-const SimulationInt = (maximum: number) =>
-  Schema.Int.check(Schema.isBetween({ minimum: 0, maximum }));
+const SimulationInt = (maximum: number) => Schema.Int.check(Schema.isBetween({ minimum: 0, maximum }));
 
 export const SimulateEventRequest = Schema.Struct({
   platform: Platform,
@@ -1218,9 +1215,7 @@ export const EVENT_CATALOG: EventCatalog = {
       parameters: ["minAmount", "maxAmount", "username"],
       actions: TEXT_ACTIONS,
       examples: [{ minAmount: 50 }],
-      limitations: [
-        "Twitch, Kick y YouTube no exponen un evento de likes equivalente.",
-      ],
+      limitations: ["Twitch, Kick y YouTube no exponen un evento de likes equivalente."],
     },
     {
       id: "share",
@@ -1231,9 +1226,7 @@ export const EVENT_CATALOG: EventCatalog = {
       parameters: ["username"],
       actions: TEXT_ACTIONS,
       examples: [{}],
-      limitations: [
-        "Twitch, Kick y YouTube no exponen un evento de compartido equivalente.",
-      ],
+      limitations: ["Twitch, Kick y YouTube no exponen un evento de compartido equivalente."],
     },
     {
       id: "join",
@@ -1244,9 +1237,7 @@ export const EVENT_CATALOG: EventCatalog = {
       parameters: ["username"],
       actions: TEXT_ACTIONS,
       examples: [{}],
-      limitations: [
-        "Twitch, Kick y YouTube no exponen un evento de entrada equivalente.",
-      ],
+      limitations: ["Twitch, Kick y YouTube no exponen un evento de entrada equivalente."],
     },
     {
       id: "subscribe",
@@ -1268,7 +1259,18 @@ export const EVENT_CATALOG: EventCatalog = {
       description: "Un suscriptor renueva su suscripción y puede dejar un mensaje.",
       supportedPlatforms: ["twitch"],
       compatibility: "twitch",
-      parameters: ["tier", "minAmount", "maxAmount", "keyword", "command", "minLength", "maxLength", "minWords", "maxWords", "username"],
+      parameters: [
+        "tier",
+        "minAmount",
+        "maxAmount",
+        "keyword",
+        "command",
+        "minLength",
+        "maxLength",
+        "minWords",
+        "maxWords",
+        "username",
+      ],
       actions: TEXT_ACTIONS,
       examples: [{ tier: "2000", minAmount: 3 }],
       limitations: ["TikTok no emite un evento de resuscripción equivalente; Kick y YouTube tampoco."],
@@ -1282,7 +1284,9 @@ export const EVENT_CATALOG: EventCatalog = {
       parameters: ["tier", "minCount", "maxCount", "username"],
       actions: TEXT_ACTIONS,
       examples: [{ tier: "1000", minCount: 5 }],
-      limitations: ["TikTok no emite un evento de suscripciones regaladas equivalente; Kick y YouTube tampoco."],
+      limitations: [
+        "TikTok no emite un evento de suscripciones regaladas equivalente; Kick y YouTube tampoco.",
+      ],
     },
     {
       id: "bits",
@@ -1293,7 +1297,9 @@ export const EVENT_CATALOG: EventCatalog = {
       parameters: ["minAmount", "maxAmount", "username"],
       actions: TEXT_ACTIONS,
       examples: [{ minAmount: 100 }],
-      limitations: ["TikTok no tiene bits; sus regalos usan otra unidad y no se convierten. Kick y YouTube tampoco usan bits."],
+      limitations: [
+        "TikTok no tiene bits; sus regalos usan otra unidad y no se convierten. Kick y YouTube tampoco usan bits.",
+      ],
     },
     {
       id: "raid",
@@ -1304,7 +1310,9 @@ export const EVENT_CATALOG: EventCatalog = {
       parameters: ["minAmount", "maxAmount", "username"],
       actions: TEXT_ACTIONS,
       examples: [{ minAmount: 10 }],
-      limitations: ["TikTok no emite un evento de raid equivalente; Kick y YouTube tampoco en los conectores actuales."],
+      limitations: [
+        "TikTok no emite un evento de raid equivalente; Kick y YouTube tampoco en los conectores actuales.",
+      ],
     },
     {
       id: "moderation",
@@ -1560,4 +1568,3 @@ export const EVENT_CATALOG_AMOUNT_LABELS: Readonly<
     help: "Contador de espectadores que informa TikTok.",
   },
 };
-

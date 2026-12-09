@@ -33,7 +33,11 @@ export class RewardStore {
   #history: Array<RewardRedemption>;
   #write = Promise.resolve();
 
-  private constructor(path: string | undefined, rewards: Array<ChannelReward>, history: Array<RewardRedemption>) {
+  private constructor(
+    path: string | undefined,
+    rewards: Array<ChannelReward>,
+    history: Array<RewardRedemption>,
+  ) {
     this.#path = path;
     this.#rewards = rewards;
     this.#history = history;
@@ -86,7 +90,9 @@ export class RewardStore {
   async upsert(request: SaveRewardRequest): Promise<ChannelReward> {
     const existing = request.id === undefined ? undefined : this.#rewards.find((r) => r.id === request.id);
     const title = normalizeTitle(request.title);
-    const clash = this.#rewards.some((r) => r.id !== (existing?.id ?? "") && normalizeTitle(r.title) === title);
+    const clash = this.#rewards.some(
+      (r) => r.id !== (existing?.id ?? "") && normalizeTitle(r.title) === title,
+    );
     if (clash) throw new Error(`A reward named "${request.title}" already exists.`);
     const reward: ChannelReward = {
       id: request.id ?? existing?.id ?? randomBytes(6).toString("hex"),
@@ -103,7 +109,8 @@ export class RewardStore {
     if (existing) {
       this.#rewards = this.#rewards.map((r) => (r.id === existing.id ? reward : r));
     } else {
-      if (this.#rewards.length >= MAX_REWARDS) throw new Error(`The shop holds at most ${MAX_REWARDS} rewards.`);
+      if (this.#rewards.length >= MAX_REWARDS)
+        throw new Error(`The shop holds at most ${MAX_REWARDS} rewards.`);
       this.#rewards = [...this.#rewards, reward];
     }
     await this.#persist();
@@ -211,7 +218,9 @@ export class RewardManager {
       return this.#store.rewards.find(
         (r) =>
           r.enabled &&
-          (normalizeTitle(r.title) === rest || r.keyword?.toLowerCase() === rest || r.command?.toLowerCase() === rest),
+          (normalizeTitle(r.title) === rest ||
+            r.keyword?.toLowerCase() === rest ||
+            r.command?.toLowerCase() === rest),
       );
     }
     if (head.startsWith("!") && head.length > 1) {

@@ -392,27 +392,29 @@ const parsedOnDiskAfterFlush = (dir: string, ready: (saved: OnDisk) => boolean) 
   });
 
 describe("PointsStore in a file", () => {
-  it.effect("writes a streamer's points about 5 seconds after they change, not per event", () =>
-    Effect.scoped(
-      withTempDir((dir) =>
-        Effect.gen(function* () {
-          yield* Effect.gen(function* () {
-            const store = yield* PointsStore;
-            yield* store.record(USER, follow("1"));
-            yield* store.record(USER, follow("2"));
-            expect(yield* onDisk(dir)).toBeUndefined();
-            yield* TestClock.adjust("4 seconds");
-            expect(yield* onDisk(dir)).toBeUndefined();
-            yield* TestClock.adjust("1 second");
-            const saved = yield* onDiskSoon(dir);
-            expect(saved?.viewers.map((v) => [v.userId, v.points])).toEqual([
-              ["1", 50],
-              ["2", 50],
-            ]);
-          }).pipe(Effect.provide(layerFile(dir)));
-        }),
+  it.effect(
+    "writes a streamer's points about 5 seconds after they change, not per event",
+    () =>
+      Effect.scoped(
+        withTempDir((dir) =>
+          Effect.gen(function* () {
+            yield* Effect.gen(function* () {
+              const store = yield* PointsStore;
+              yield* store.record(USER, follow("1"));
+              yield* store.record(USER, follow("2"));
+              expect(yield* onDisk(dir)).toBeUndefined();
+              yield* TestClock.adjust("4 seconds");
+              expect(yield* onDisk(dir)).toBeUndefined();
+              yield* TestClock.adjust("1 second");
+              const saved = yield* onDiskSoon(dir);
+              expect(saved?.viewers.map((v) => [v.userId, v.points])).toEqual([
+                ["1", 50],
+                ["2", 50],
+              ]);
+            }).pipe(Effect.provide(layerFile(dir)));
+          }),
+        ),
       ),
-    ),
     30_000,
   );
 
@@ -514,105 +516,111 @@ describe("PointsStore in a file", () => {
     ),
   );
 
-  it.effect("saves compact JSON, and still loads a pretty-printed file from before", () =>
-    Effect.scoped(
-      withTempDir((dir) =>
-        Effect.gen(function* () {
-          // A file written by an older version: indented, one viewer with 7 points.
-          const older = {
-            userId: "1",
-            uniqueId: "handle1",
-            nickname: "Name 1",
-            profilePictureUrl: "https://img.example/1.jpg",
-            points: 7,
-            coins: 0,
-            messages: 0,
-            firstSeen: 1,
-            lastSeen: 1,
-            likeCarry: 0,
-            lastChatAt: null,
-          };
-          yield* Effect.promise(() => mkdir(join(dir, "points"), { recursive: true }));
-          yield* Effect.promise(() =>
-            writeFile(
-              join(dir, "points", `${USER}.json`),
-              JSON.stringify({ settings: DEFAULT_POINTS_SETTINGS, viewers: [older] }, null, 2),
-            ),
-          );
-          yield* Effect.gen(function* () {
-            const store = yield* PointsStore;
-            expect(yield* pointsOf(store, "1")).toBe(7);
-            yield* store.record(USER, follow("1"));
-            yield* TestClock.adjust("5 seconds");
-          }).pipe(Effect.provide(layerFile(dir)));
+  it.effect(
+    "saves compact JSON, and still loads a pretty-printed file from before",
+    () =>
+      Effect.scoped(
+        withTempDir((dir) =>
+          Effect.gen(function* () {
+            // A file written by an older version: indented, one viewer with 7 points.
+            const older = {
+              userId: "1",
+              uniqueId: "handle1",
+              nickname: "Name 1",
+              profilePictureUrl: "https://img.example/1.jpg",
+              points: 7,
+              coins: 0,
+              messages: 0,
+              firstSeen: 1,
+              lastSeen: 1,
+              likeCarry: 0,
+              lastChatAt: null,
+            };
+            yield* Effect.promise(() => mkdir(join(dir, "points"), { recursive: true }));
+            yield* Effect.promise(() =>
+              writeFile(
+                join(dir, "points", `${USER}.json`),
+                JSON.stringify({ settings: DEFAULT_POINTS_SETTINGS, viewers: [older] }, null, 2),
+              ),
+            );
+            yield* Effect.gen(function* () {
+              const store = yield* PointsStore;
+              expect(yield* pointsOf(store, "1")).toBe(7);
+              yield* store.record(USER, follow("1"));
+              yield* TestClock.adjust("5 seconds");
+            }).pipe(Effect.provide(layerFile(dir)));
 
-          // The rewrite is the only file with no indentation in it.
-          const text = yield* textOnDiskSoon(dir, (saved) => !saved.includes("\n  "));
-          expect(text?.endsWith("\n")).toBe(true);
-          expect(text?.trimEnd().includes("\n")).toBe(false);
-          expect(JSON.parse(text ?? "null")).toMatchObject({ viewers: [{ userId: "1", points: 57 }] });
-        }),
+            // The rewrite is the only file with no indentation in it.
+            const text = yield* textOnDiskSoon(dir, (saved) => !saved.includes("\n  "));
+            expect(text?.endsWith("\n")).toBe(true);
+            expect(text?.trimEnd().includes("\n")).toBe(false);
+            expect(JSON.parse(text ?? "null")).toMatchObject({ viewers: [{ userId: "1", points: 57 }] });
+          }),
+        ),
       ),
-    ),
     30_000,
   );
 
-  it.effect("retries a write that failed on the next flush", () =>
-    Effect.scoped(
-      withTempDir((dir) =>
-        Effect.gen(function* () {
-          // A regular file where the points folder should be: writes fail until it's removed.
-          yield* Effect.promise(() => writeFile(join(dir, "points"), "x"));
-          yield* Effect.gen(function* () {
-            const store = yield* PointsStore;
-            yield* store.record(USER, follow("1"));
-            // The flush fails in the background. The reset waits for that write to finish, so the
-            // failure has happened before the folder is fixed. The reset fails too, and changes nothing.
-            yield* TestClock.adjust("5 seconds");
-            yield* Effect.flip(store.reset(USER));
-            yield* Effect.promise(() => rm(join(dir, "points")));
+  it.effect(
+    "retries a write that failed on the next flush",
+    () =>
+      Effect.scoped(
+        withTempDir((dir) =>
+          Effect.gen(function* () {
+            // A regular file where the points folder should be: writes fail until it's removed.
+            yield* Effect.promise(() => writeFile(join(dir, "points"), "x"));
+            yield* Effect.gen(function* () {
+              const store = yield* PointsStore;
+              yield* store.record(USER, follow("1"));
+              // The flush fails in the background. The reset waits for that write to finish, so the
+              // failure has happened before the folder is fixed. The reset fails too, and changes nothing.
+              yield* TestClock.adjust("5 seconds");
+              yield* Effect.flip(store.reset(USER));
+              yield* Effect.promise(() => rm(join(dir, "points")));
 
-            yield* TestClock.adjust("5 seconds");
-            expect(yield* onDiskSoon(dir)).toMatchObject({ viewers: [{ userId: "1", points: 50 }] });
-          }).pipe(Effect.provide(layerFile(dir)));
-        }),
+              yield* TestClock.adjust("5 seconds");
+              expect(yield* onDiskSoon(dir)).toMatchObject({ viewers: [{ userId: "1", points: 50 }] });
+            }).pipe(Effect.provide(layerFile(dir)));
+          }),
+        ),
       ),
-    ),
     30_000,
   );
 
-  it.effect("keeps the newest totals on disk across dashboard changes and timed flushes", () =>
-    Effect.scoped(
-      withTempDir((dir) =>
-        Effect.gen(function* () {
-          yield* Effect.gen(function* () {
-            const store = yield* PointsStore;
-            yield* store.record(USER, follow("1"));
-            yield* TestClock.adjust("5 seconds");
-            expect(yield* parsedOnDiskAfterFlush(dir, (saved) => saved.viewers.length === 1)).toBeDefined();
+  it.effect(
+    "keeps the newest totals on disk across dashboard changes and timed flushes",
+    () =>
+      Effect.scoped(
+        withTempDir((dir) =>
+          Effect.gen(function* () {
+            yield* Effect.gen(function* () {
+              const store = yield* PointsStore;
+              yield* store.record(USER, follow("1"));
+              yield* TestClock.adjust("5 seconds");
+              expect(yield* parsedOnDiskAfterFlush(dir, (saved) => saved.viewers.length === 1)).toBeDefined();
 
-            yield* store.adjust(USER, "1", { set: 99 });
-            expect(yield* onDisk(dir)).toMatchObject({ viewers: [{ userId: "1", points: 99 }] });
+              yield* store.adjust(USER, "1", { set: 99 });
+              expect(yield* onDisk(dir)).toMatchObject({ viewers: [{ userId: "1", points: 99 }] });
 
-            yield* store.record(USER, follow("2"));
-            yield* TestClock.adjust("5 seconds");
-            const second = yield* parsedOnDiskAfterFlush(dir, (saved) => saved.viewers.length === 2);
-            expect(second?.viewers.map((v) => [v.userId, v.points])).toEqual([
-              ["1", 99],
-              ["2", 50],
-            ]);
+              yield* store.record(USER, follow("2"));
+              yield* TestClock.adjust("5 seconds");
+              const second = yield* parsedOnDiskAfterFlush(dir, (saved) => saved.viewers.length === 2);
+              expect(second?.viewers.map((v) => [v.userId, v.points])).toEqual([
+                ["1", 99],
+                ["2", 50],
+              ]);
 
-            yield* store.reset(USER);
-            expect(yield* onDisk(dir)).toMatchObject({ viewers: [] });
+              yield* store.reset(USER);
+              expect(yield* onDisk(dir)).toMatchObject({ viewers: [] });
 
-            yield* store.record(USER, follow("3"));
-            yield* TestClock.adjust("5 seconds");
-            const third = yield* parsedOnDiskAfterFlush(dir, (saved) => saved.viewers.length === 1);
-            expect(third?.viewers.map((v) => [v.userId, v.points])).toEqual([["3", 50]]);
-          }).pipe(Effect.provide(layerFile(dir)));
-        }),
+              yield* store.record(USER, follow("3"));
+              yield* TestClock.adjust("5 seconds");
+              const third = yield* parsedOnDiskAfterFlush(dir, (saved) => saved.viewers.length === 1);
+              expect(third?.viewers.map((v) => [v.userId, v.points])).toEqual([["3", 50]]);
+            }).pipe(Effect.provide(layerFile(dir)));
+          }),
+        ),
       ),
-    ),
     30_000,
   );
 });
@@ -828,7 +836,11 @@ describe("PointsStore multi-platform support", () => {
     platform,
   });
 
-  const chatEvent = (userId: string, platform: "tiktok" | "twitch" | "kick" | "youtube", comment = "hello"): LiveEvent => ({
+  const chatEvent = (
+    userId: string,
+    platform: "tiktok" | "twitch" | "kick" | "youtube",
+    comment = "hello",
+  ): LiveEvent => ({
     type: "chat",
     timestamp: 0,
     user: userWithPlatform(userId, platform) as LiveUser,
@@ -876,7 +888,12 @@ describe("PointsStore multi-platform support", () => {
       const tiktok = yield* store.leaderboard(USER, { limit: 10, offset: 0, query: "", platform: "tiktok" });
       const twitch = yield* store.leaderboard(USER, { limit: 10, offset: 0, query: "", platform: "twitch" });
       const kick = yield* store.leaderboard(USER, { limit: 10, offset: 0, query: "", platform: "kick" });
-      const youtube = yield* store.leaderboard(USER, { limit: 10, offset: 0, query: "", platform: "youtube" });
+      const youtube = yield* store.leaderboard(USER, {
+        limit: 10,
+        offset: 0,
+        query: "",
+        platform: "youtube",
+      });
 
       expect(all.total).toBe(4);
       expect(tiktok.total).toBe(2);
@@ -964,13 +981,26 @@ describe("PointsStore multi-platform support", () => {
       // This is tested via the file-backed layer
       yield* Effect.tryPromise({ try: () => mkdtemp(join(tmpdir(), "points-test-")), catch: () => "" });
       const persistence: Persistence = {
-        load: () => Effect.succeed({
-          settings: DEFAULT_POINTS_SETTINGS,
-          viewers: [
-            // Legacy viewer without platform field
-            { userId: "1", uniqueId: "handle1", nickname: "Legacy", profilePictureUrl: "", points: 100, coins: 0, messages: 10, firstSeen: 0, lastSeen: 0, likeCarry: 0, lastChatAt: null },
-          ],
-        }),
+        load: () =>
+          Effect.succeed({
+            settings: DEFAULT_POINTS_SETTINGS,
+            viewers: [
+              // Legacy viewer without platform field
+              {
+                userId: "1",
+                uniqueId: "handle1",
+                nickname: "Legacy",
+                profilePictureUrl: "",
+                points: 100,
+                coins: 0,
+                messages: 10,
+                firstSeen: 0,
+                lastSeen: 0,
+                likeCarry: 0,
+                lastChatAt: null,
+              },
+            ],
+          }),
         save: () => Effect.void,
       };
       const store = yield* makeStore(persistence, false);
@@ -1107,9 +1137,9 @@ describe("PointsStore: recordUnified (multichat live simulation)", () => {
         metadata: {},
         months: 1,
       });
-      expect((Option.getOrThrow(yield* store.get(USER, "nuevo", "twitch"))).points).toBe(50);
-      expect((Option.getOrThrow(yield* store.get(USER, "nuevo", "kick"))).points).toBe(20);
-      expect((Option.getOrThrow(yield* store.get(USER, "nuevo", "youtube"))).points).toBe(200);
+      expect(Option.getOrThrow(yield* store.get(USER, "nuevo", "twitch")).points).toBe(50);
+      expect(Option.getOrThrow(yield* store.get(USER, "nuevo", "kick")).points).toBe(20);
+      expect(Option.getOrThrow(yield* store.get(USER, "nuevo", "youtube")).points).toBe(200);
     }).pipe(Effect.provide(layerMemory)),
   );
 
@@ -1136,8 +1166,8 @@ describe("PointsStore: recordUnified (multichat live simulation)", () => {
       const store = yield* PointsStore;
       yield* store.recordUnified(USER, uChat("ana", "twitch"));
       yield* store.recordUnified(USER, uChat("ana", "youtube"));
-      expect((Option.getOrThrow(yield* store.get(USER, "ana", "twitch"))).points).toBe(1);
-      expect((Option.getOrThrow(yield* store.get(USER, "ana", "youtube"))).points).toBe(1);
+      expect(Option.getOrThrow(yield* store.get(USER, "ana", "twitch")).points).toBe(1);
+      expect(Option.getOrThrow(yield* store.get(USER, "ana", "youtube")).points).toBe(1);
     }).pipe(Effect.provide(layerMemory)),
   );
 });

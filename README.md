@@ -23,7 +23,7 @@ de México (`es-MX`), síntesis de voz neural **100 % offline** (Piper TTS), int
 La arquitectura consolidada combina tres planos independientes que se comunican por HTTP/WebSocket local:
 
 1. **Escritorio nativo — Tauri v2 (Rust).** `apps/tauri-desktop` empaqueta la app para Windows: levanta
-   el servidor como *sidecar* (`binaries/tiklive-server`, y el motor nativo `binaries/tiklive-native`)
+   el servidor como _sidecar_ (`binaries/tiklive-server`, y el motor nativo `binaries/tiklive-native`)
    en `127.0.0.1:8090` en modo desarrollo, aporta bandeja del sistema (tray) y atajos globales de
    soundboard, y produce instaladores NSIS/MSI.
 2. **Servidor — Bun / TypeScript.** `packages/server` (que integra `packages/core` y los esquemas de
@@ -47,17 +47,17 @@ Effect. El crate Rust `crates/tiklive-native` (Piper TTS + ZIP) es un acelerador
 
 ## Estructura del monorepo
 
-| Ruta                    | Contenido                                                                                                              |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `packages/contracts`    | Esquemas de eventos y protocolo (Effect Schema). `PROTOCOL_VERSION` y `sanitizeTtsNickname` viven aquí.                |
-| `packages/core`         | Conector TikTok LIVE: `LiveConnection`, `TikTokWeb`, errores, decodificadores protobuf (`proto/`), `demoEvents`, fakes. |
+| Ruta                    | Contenido                                                                                                                                                                                                                                                 |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/contracts`    | Esquemas de eventos y protocolo (Effect Schema). `PROTOCOL_VERSION` y `sanitizeTtsNickname` viven aquí.                                                                                                                                                   |
+| `packages/core`         | Conector TikTok LIVE: `LiveConnection`, `TikTokWeb`, errores, decodificadores protobuf (`proto/`), `demoEvents`, fakes.                                                                                                                                   |
 | `packages/server`       | `SessionManager`, `Session`, rutas HTTP/WS, `multichat/` (conectores Kick/YouTube, hub, localización, encuestas, ruleta, tienda, recompensas), `twitch/`, `rules/`, `tts/`, `points/`, `native/`, `platform/` (Bun y Node) y el CLI `tiklive` (`bin.ts`). |
-| `packages/client`       | Cliente `TikLive` para navegador/Node/Bun, compilado a `dist/tiklive.js` (servido como `/tiklive.js`).                 |
-| `apps/tauri-desktop`    | Shell Tauri v2 (Rust): sidecar del servidor, tray y atajos globales de soundboard. Instaladores en `src-tauri/target/release/bundle/`. |
-| `crates/tiklive-native` | Motor Rust opcional: Piper TTS y ZIP. El servidor funciona sin él.                                                     |
-| `examples/overlays`     | Dashboard y suite de overlays OBS (HTML plano, sin paso de build).                                                     |
-| `scripts`               | `release-channel.ts` (canales), `stage-tauri-binaries.ts` (sidecars), `build-binaries.ts`, `release.ts`, `embed-assets.ts`. |
-| `docs`                  | Índices en `docs/README.md`: `user/`, `operations/release.md`, `PROTOCOL.md`, `MULTICHAT_ARCHITECTURE.md`, `ARCHITECTURE.md`, `SDD/`. |
+| `packages/client`       | Cliente `TikLive` para navegador/Node/Bun, compilado a `dist/tiklive.js` (servido como `/tiklive.js`).                                                                                                                                                    |
+| `apps/tauri-desktop`    | Shell Tauri v2 (Rust): sidecar del servidor, tray y atajos globales de soundboard. Instaladores en `src-tauri/target/release/bundle/`.                                                                                                                    |
+| `crates/tiklive-native` | Motor Rust opcional: Piper TTS y ZIP. El servidor funciona sin él.                                                                                                                                                                                        |
+| `examples/overlays`     | Dashboard y suite de overlays OBS (HTML plano, sin paso de build).                                                                                                                                                                                        |
+| `scripts`               | `release-channel.ts` (canales), `stage-tauri-binaries.ts` (sidecars), `build-binaries.ts`, `release.ts`, `embed-assets.ts`.                                                                                                                               |
+| `docs`                  | Índices en `docs/README.md`: `user/`, `operations/release.md`, `PROTOCOL.md`, `MULTICHAT_ARCHITECTURE.md`, `ARCHITECTURE.md`, `SDD/`.                                                                                                                     |
 
 ## Características principales
 
@@ -105,15 +105,15 @@ unificado con insignias oficiales de cada plataforma, visible en el dashboard y 
 
 Servidos por el servidor estático (`bun run dev` expone `examples/overlays` en `http://127.0.0.1:8080`):
 
-| Overlay       | URL                                                                  |
-| ------------- | -------------------------------------------------------------------- |
-| Multichat     | `http://127.0.0.1:8080/multichat.html?username=NAME`                 |
-| Chat          | `http://127.0.0.1:8080/overlays/chat.html?username=NAME`             |
-| Alertas       | `http://127.0.0.1:8080/overlays/alerts.html?username=NAME`           |
-| Meta          | `http://127.0.0.1:8080/overlays/goal.html?username=NAME&metric=likes&target=10000` |
-| Leaderboard   | `http://127.0.0.1:8080/overlays/leaderboard.html?username=NAME`      |
-| Encuesta      | `http://127.0.0.1:8080/overlays/poll.html?username=NAME`             |
-| Ruleta        | `http://127.0.0.1:8080/overlays/wheel.html?username=NAME`            |
+| Overlay     | URL                                                                                |
+| ----------- | ---------------------------------------------------------------------------------- |
+| Multichat   | `http://127.0.0.1:8080/multichat.html?username=NAME`                               |
+| Chat        | `http://127.0.0.1:8080/overlays/chat.html?username=NAME`                           |
+| Alertas     | `http://127.0.0.1:8080/overlays/alerts.html?username=NAME`                         |
+| Meta        | `http://127.0.0.1:8080/overlays/goal.html?username=NAME&metric=likes&target=10000` |
+| Leaderboard | `http://127.0.0.1:8080/overlays/leaderboard.html?username=NAME`                    |
+| Encuesta    | `http://127.0.0.1:8080/overlays/poll.html?username=NAME`                           |
+| Ruleta      | `http://127.0.0.1:8080/overlays/wheel.html?username=NAME`                          |
 
 Todos aceptan `?demo=1` y `username=demo` para datos falsos sin estar en vivo; el dashboard incluye un
 **simulador de eventos** para pruebas continuas (regalos, follows, suscripciones de las 4 plataformas).
@@ -121,12 +121,12 @@ Agrega `&token=…` si el servidor corre con `--token`.
 
 ## Requisitos previos
 
-| Requisito        | Detalle                                                                                      |
-| ---------------- | -------------------------------------------------------------------------------------------- |
-| **Bun 1.4.3**    | Fijado en `package.json` (`packageManager`). Usa `bun`, no npm/pnpm/yarn.                     |
-| **Rust/Cargo**   | Necesario para `apps/tauri-desktop` y `crates/tiklive-native` (sidecars, `native:build`).     |
-| **WebView2**     | Runtime del escritorio Tauri en Windows (incluido en Windows 10/11 actuales).                  |
-| **Node 22+**     | Opcional: ejecutar el servidor o las pruebas en runtime Node (`bun run test:node`).           |
+| Requisito      | Detalle                                                                                   |
+| -------------- | ----------------------------------------------------------------------------------------- |
+| **Bun 1.4.3**  | Fijado en `package.json` (`packageManager`). Usa `bun`, no npm/pnpm/yarn.                 |
+| **Rust/Cargo** | Necesario para `apps/tauri-desktop` y `crates/tiklive-native` (sidecars, `native:build`). |
+| **WebView2**   | Runtime del escritorio Tauri en Windows (incluido en Windows 10/11 actuales).             |
+| **Node 22+**   | Opcional: ejecutar el servidor o las pruebas en runtime Node (`bun run test:node`).       |
 
 Instalación base:
 
@@ -205,10 +205,10 @@ apps/tauri-desktop/src-tauri/target/release/bundle/msi/*.msi          # instalad
 El proyecto opera con **doble canal** (detallado en [docs/operations/release.md](docs/operations/release.md)
 y [AGENTS.md](AGENTS.md)):
 
-| Canal            | Rama     | Propósito                                                        | Protección                                  |
-| ---------------- | -------- | ---------------------------------------------------------------- | ------------------------------------------- |
-| **Desarrollo**   | `canary` | Rama de trabajo diaria por defecto; todo el desarrollo aterriza aquí | Sin protección — push directo vía `sync:canary` |
-| **Estable**      | `main`   | Producción. Solo recibe promociones verificadas desde `canary`   | Protegida — únicamente `promote:stable` fusiona |
+| Canal          | Rama     | Propósito                                                            | Protección                                      |
+| -------------- | -------- | -------------------------------------------------------------------- | ----------------------------------------------- |
+| **Desarrollo** | `canary` | Rama de trabajo diaria por defecto; todo el desarrollo aterriza aquí | Sin protección — push directo vía `sync:canary` |
+| **Estable**    | `main`   | Producción. Solo recibe promociones verificadas desde `canary`       | Protegida — únicamente `promote:stable` fusiona |
 
 **Separación estricta código/binarios:** Git (`canary`/`main`) contiene solo código fuente, pruebas y
 configuración (menos de 5 MB). Los instaladores NSIS/MSI **nunca** se commitean; se suben a **GitHub
@@ -231,12 +231,12 @@ bun run release:canary
 bun run release:stable
 ```
 
-| Comando                 | Qué hace                                                                                         |
-| ----------------------- | ------------------------------------------------------------------------------------------------ |
-| `bun run sync:canary`   | Valida y empuja `canary` a `origin` + `local-audit`. Sin binarios.                                |
-| `bun run promote:stable`| Promociona `canary` -> `main` con verificación, merge `--no-ff` y regreso a `canary`.             |
-| `bun run release:canary`| `sync:canary` + instaladores + GitHub **Pre-release** `canary-YYYYMMDD-HHmm`.                     |
-| `bun run release:stable`| Promoción + tag + instaladores + GitHub Release **oficial** (`--latest`).                         |
+| Comando                  | Qué hace                                                                              |
+| ------------------------ | ------------------------------------------------------------------------------------- |
+| `bun run sync:canary`    | Valida y empuja `canary` a `origin` + `local-audit`. Sin binarios.                    |
+| `bun run promote:stable` | Promociona `canary` -> `main` con verificación, merge `--no-ff` y regreso a `canary`. |
+| `bun run release:canary` | `sync:canary` + instaladores + GitHub **Pre-release** `canary-YYYYMMDD-HHmm`.         |
+| `bun run release:stable` | Promoción + tag + instaladores + GitHub Release **oficial** (`--latest`).             |
 
 CI en cada push a `canary` o `main`: `bun install --frozen-lockfile`, `typecheck`, `test`, `test:node`,
 `cargo test`. Nada de builds pesados en pushes cotidianos.
@@ -249,25 +249,25 @@ en `origin` + `local-audit`) y se re-ejecuta solo el paso de release.
 
 ### Remotes
 
-| Remote        | URL                                              | Propósito           |
-| ------------- | ------------------------------------------------ | ------------------- |
-| `origin`      | `https://github.com/vxnez/tiklive-multichat.git` | GitHub principal    |
-| `local-audit` | `C:\Users\vaan.afk\Documents\LIVE\_audit\tiklive`| Respaldo en disco   |
+| Remote        | URL                                               | Propósito         |
+| ------------- | ------------------------------------------------- | ----------------- |
+| `origin`      | `https://github.com/vxnez/tiklive-multichat.git`  | GitHub principal  |
+| `local-audit` | `C:\Users\vaan.afk\Documents\LIVE\_audit\tiklive` | Respaldo en disco |
 
 ## Uso como librería
 
 Los subpaths de `tiklive` (publicados desde `packages/server`) son API pública:
 
-| Import               | Qué es                                                                      |
-| -------------------- | --------------------------------------------------------------------------- |
-| `tiklive`            | El servidor: `Server.layer`, `SessionManager`, `Session`, `routes`           |
-| `tiklive/bun`        | Servidor sobre el HTTP server de Bun: `layer`, `runMain`                     |
-| `tiklive/node`       | Servidor sobre el HTTP server de Node: `layer`, `runMain`                    |
-| `tiklive/core`       | Conector TikTok: `LiveConnection`, `TikTokWeb`, errores, `demoEvents`        |
-| `tiklive/client`     | Cliente `TikLive` para navegador/Bun/Node. Sin dependencias de runtime       |
-| `tiklive/contracts`  | Esquemas y tipos de eventos y protocolo                                      |
+| Import               | Qué es                                                                           |
+| -------------------- | -------------------------------------------------------------------------------- |
+| `tiklive`            | El servidor: `Server.layer`, `SessionManager`, `Session`, `routes`               |
+| `tiklive/bun`        | Servidor sobre el HTTP server de Bun: `layer`, `runMain`                         |
+| `tiklive/node`       | Servidor sobre el HTTP server de Node: `layer`, `runMain`                        |
+| `tiklive/core`       | Conector TikTok: `LiveConnection`, `TikTokWeb`, errores, `demoEvents`            |
+| `tiklive/client`     | Cliente `TikLive` para navegador/Bun/Node. Sin dependencias de runtime           |
+| `tiklive/contracts`  | Esquemas y tipos de eventos y protocolo                                          |
 | `tiklive/testing`    | Dobles de prueba: socket programable, búsquedas de sala, constructores de frames |
-| `tiklive/tiklive.js` | Bundle del cliente, servido en `/tiklive.js`                                 |
+| `tiklive/tiklive.js` | Bundle del cliente, servido en `/tiklive.js`                                     |
 
 ```ts
 import { LiveConnection } from "tiklive/core";

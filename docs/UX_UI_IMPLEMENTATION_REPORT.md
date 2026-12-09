@@ -161,15 +161,15 @@ Ninguna dependencia de ejecución nueva para la aplicación. No se añadieron fr
 
 ## 13. Pruebas realizadas
 
-| Verificación | Resultado |
-|---|---|
-| `node --check examples/overlays/app/multichat.js` | exit 0 |
-| `bun run typecheck` (5 workspaces) | exit 0 |
-| `bun run test packages/server/src/multichat/MultichatHttp.test.ts` | 7/7 tests |
-| `bun run test` | 29 archivos aprobados, 1 omitido; 558 tests aprobados, 3 omitidos |
-| Comprobación de IDs HTML/JS | 144 referencias, 0 faltantes |
-| Simulador aislado del historial real | probado en integración HTTP |
-| Reglas simuladas sin cooldown ni efectos externos | probado en integración HTTP |
+| Verificación                                                       | Resultado                                                         |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------- |
+| `node --check examples/overlays/app/multichat.js`                  | exit 0                                                            |
+| `bun run typecheck` (5 workspaces)                                 | exit 0                                                            |
+| `bun run test packages/server/src/multichat/MultichatHttp.test.ts` | 7/7 tests                                                         |
+| `bun run test`                                                     | 29 archivos aprobados, 1 omitido; 558 tests aprobados, 3 omitidos |
+| Comprobación de IDs HTML/JS                                        | 144 referencias, 0 faltantes                                      |
+| Simulador aislado del historial real                               | probado en integración HTTP                                       |
+| Reglas simuladas sin cooldown ni efectos externos                  | probado en integración HTTP                                       |
 
 ## 14. Resultados
 

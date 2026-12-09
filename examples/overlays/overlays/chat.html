@@ -238,7 +238,9 @@
             event.text,
             event.gift?.name || event.giftName,
           ];
-          const fallback = parts.filter((part) => part !== undefined && part !== null && part !== "").join(":");
+          const fallback = parts
+            .filter((part) => part !== undefined && part !== null && part !== "")
+            .join(":");
           return fallback ? `generated:${fallback}` : "";
         };
         const remember = (id) => {
@@ -269,7 +271,11 @@
             case "chatDelete": {
               const deleted = new Set(event.messageIds ?? event.msgIds ?? []);
               for (const el of chat.querySelectorAll(".msg[data-msg-id]")) {
-                if (deleted.has(el.dataset.msgId) || deleted.has(el.dataset.origId) || [...deleted].some((m) => el.dataset.msgId.endsWith(`:${m}`))) {
+                if (
+                  deleted.has(el.dataset.msgId) ||
+                  deleted.has(el.dataset.origId) ||
+                  [...deleted].some((m) => el.dataset.msgId.endsWith(`:${m}`))
+                ) {
                   el.remove();
                 }
               }
@@ -326,33 +332,37 @@
           socket.addEventListener("close", () => setTimeout(connect, 3000));
         })();
       } else {
-      // The classic single-session overlay needs the browser client. Loading it lazily keeps
-      // `?multichat=1` working even when /tiklive.js is missing or stale.
-      const { TikLive } = await import("/tiklive.js");
-      const live = new TikLive({ events, replay: true });
-      live.on("chat", (e) => {
-        const el = add(e.user, [e.comment ?? ""]);
-        if (e.msgId) el.dataset.msgId = e.msgId;
-      });
-      live.on("chatDelete", (e) => {
-        const deleted = new Set(e.msgIds);
-        for (const el of chat.querySelectorAll(".msg[data-msg-id]")) {
-          if (deleted.has(el.dataset.msgId)) el.remove();
-        }
-      });
-      live.on("emote", (e) =>
-        add(
-          e.user,
-          (e.emotes ?? []).flatMap((m) => [img(m.imageUrl, { height: 28 }), " "]),
-        ),
-      );
-      live.on("join", (e) => add(e.user, ["entró al chat"], "system"));
-      live.on("follow", (e) => add(e.user, ["te siguió"], "system"));
-      live.on("gift", (e) => {
-        if (e.streaking) return;
-        const icon = img(e.giftImageUrl, { className: "gift-img", alt: giftNameEs(e.giftName) });
-        add(e.user, [`envió ${giftNameEs(e.giftName)}`, icon ?? " ", `×${Number(e.repeatCount) || 0}`], "gift");
-      });
+        // The classic single-session overlay needs the browser client. Loading it lazily keeps
+        // `?multichat=1` working even when /tiklive.js is missing or stale.
+        const { TikLive } = await import("/tiklive.js");
+        const live = new TikLive({ events, replay: true });
+        live.on("chat", (e) => {
+          const el = add(e.user, [e.comment ?? ""]);
+          if (e.msgId) el.dataset.msgId = e.msgId;
+        });
+        live.on("chatDelete", (e) => {
+          const deleted = new Set(e.msgIds);
+          for (const el of chat.querySelectorAll(".msg[data-msg-id]")) {
+            if (deleted.has(el.dataset.msgId)) el.remove();
+          }
+        });
+        live.on("emote", (e) =>
+          add(
+            e.user,
+            (e.emotes ?? []).flatMap((m) => [img(m.imageUrl, { height: 28 }), " "]),
+          ),
+        );
+        live.on("join", (e) => add(e.user, ["entró al chat"], "system"));
+        live.on("follow", (e) => add(e.user, ["te siguió"], "system"));
+        live.on("gift", (e) => {
+          if (e.streaking) return;
+          const icon = img(e.giftImageUrl, { className: "gift-img", alt: giftNameEs(e.giftName) });
+          add(
+            e.user,
+            [`envió ${giftNameEs(e.giftName)}`, icon ?? " ", `×${Number(e.repeatCount) || 0}`],
+            "gift",
+          );
+        });
       }
     </script>
   </body>

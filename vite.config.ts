@@ -17,23 +17,13 @@ export default defineConfig({
     include: ["packages/*/src/**/*.test.ts", "apps/*/src/**/*.test.ts"],
   },
   lint: {
-    ignorePatterns: [
-      ".repos/**",
-      "**/dist/**",
-      "**/release/**",
-      "examples/overlays/vendor/**",
-    ],
+    ignorePatterns: [".repos/**", "**/dist/**", "**/release/**", "examples/overlays/vendor/**"],
     options: {
       reportUnusedDisableDirectives: "error",
     },
   },
   fmt: {
-    ignorePatterns: [
-      ".repos/**",
-      "**/dist/**",
-      "**/release/**",
-      "examples/overlays/vendor/**",
-    ],
+    ignorePatterns: [".repos/**", "**/dist/**", "**/release/**", "examples/overlays/vendor/**"],
     printWidth: 110,
   },
 });

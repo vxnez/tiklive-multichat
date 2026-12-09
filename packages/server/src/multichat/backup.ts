@@ -94,7 +94,10 @@ const dosDateTime = (date: Date): { time: number; date: number } => {
 };
 
 /** Builds a standard zip (deflate when it pays off, store otherwise). */
-export const encodeZip = (files: ReadonlyArray<ZipEntryInput>, when: Date = new Date()): Uint8Array<ArrayBuffer> => {
+export const encodeZip = (
+  files: ReadonlyArray<ZipEntryInput>,
+  when: Date = new Date(),
+): Uint8Array<ArrayBuffer> => {
   const { time, date } = dosDateTime(when);
   const localParts: Uint8Array[] = [];
   const centralParts: Uint8Array[] = [];
@@ -424,7 +427,10 @@ const decodeZipAuto = async (bytes: Uint8Array): Promise<Map<string, Uint8Array>
   (await unpackZipNative(bytes)) ?? decodeZip(bytes);
 
 /** Builds the portable `.zip` with a `manifest.json` and every backed-up file. */
-export const createBackupZip = async (dataDir: string, when: Date = new Date()): Promise<BackupExportResult> => {
+export const createBackupZip = async (
+  dataDir: string,
+  when: Date = new Date(),
+): Promise<BackupExportResult> => {
   const entries = await collectBackupEntries(dataDir);
   const sections: Record<string, number> = {};
   let bytes = 0;

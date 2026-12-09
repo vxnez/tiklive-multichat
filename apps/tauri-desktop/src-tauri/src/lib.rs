@@ -3,6 +3,7 @@
 // (http://127.0.0.1:<port>/multichat.html); this process only supervises it.
 
 mod audio;
+mod hud;
 mod localhttp;
 mod server;
 mod shortcuts;
@@ -10,7 +11,9 @@ mod updates;
 
 use std::sync::Mutex;
 
-use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
+use tauri::{
+    Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent,
+};
 use tauri_plugin_global_shortcut::{Shortcut, ShortcutState};
 
 /// Desktop default port. 8090 keeps the sidecar clear of the CLI server's 8080
@@ -23,6 +26,45 @@ pub struct DesktopState {
     pub child: Mutex<Option<std::process::Child>>,
     /// Parsed accelerator → soundboard pad id, rebuilt on every refresh.
     pub pads: Mutex<Vec<(Shortcut, String)>>,
+    /// HUD overlay settings (persisted per user).
+    pub hud: Mutex<HudSettings>,
+}
+
+/// Persisted HUD overlay settings.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HudSettings {
+    /// Whether to show the HUD automatically when the main window is minimized.
+    pub auto_show_on_minimize: bool,
+    /// Whether the HUD is currently visible (for manual toggle).
+    pub visible: bool,
+    /// Window position X.
+    pub x: f64,
+    /// Window position Y.
+    pub y: f64,
+    /// Window width.
+    pub width: f64,
+    /// Window height.
+    pub height: f64,
+    /// Whether click-through is enabled.
+    pub click_through: bool,
+    /// Background opacity (0.0 to 1.0).
+    pub opacity: f64,
+}
+
+impl Default for HudSettings {
+    fn default() -> Self {
+        Self {
+            auto_show_on_minimize: true,
+            visible: false,
+            x: 100.0,
+            y: 100.0,
+            width: 420.0,
+            height: 600.0,
+            click_through: false,
+            opacity: 0.85,
+        }
+    }
 }
 
 pub fn run() {
@@ -37,6 +79,7 @@ pub fn run() {
         port,
         child: Mutex::new(None),
         pads: Mutex::new(Vec::new()),
+        hud: Mutex::new(HudSettings::default()),
     };
 
     tauri::Builder::default()
@@ -87,6 +130,18 @@ pub fn run() {
             audio::audio_set_device,
             audio::audio_test_tone,
             audio::audio_selected_device,
+            hud::hud_show,
+            hud::hud_hide,
+            hud::hud_toggle,
+            hud::hud_set_position,
+            hud::hud_get_position,
+            hud::hud_set_click_through,
+            hud::hud_get_click_through,
+            hud::hud_set_opacity,
+            hud::hud_get_opacity,
+            hud::hud_set_auto_show_on_minimize,
+            hud::hud_get_auto_show_on_minimize,
+            hud::hud_get_settings,
         ])
         .setup(move |app| {
             let handle = app.handle().clone();
@@ -98,10 +153,34 @@ pub fn run() {
             let audio_state = app.state::<audio::NativeAudio>();
             audio::restore_device(&handle, &audio_state);
 
+            // Load HUD settings and apply them.
+            let hud_state = app.state::<DesktopState>().hud.lock().unwrap().clone();
+            apply_hud_settings(&handle, &hud_state, port);
+
             // Boot off the main thread: spawn the sidecar, wait for /api/health,
             // then open the dashboard window and sync the soundboard shortcuts.
             std::thread::spawn(move || boot(handle, port));
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            // Persist HUD window position/size when moved/resized.
+            if window.label() == "hud-overlay" {
+                if let WindowEvent::Moved(position) = event {
+                    let app = window.app_handle();
+                    let state = app.state::<DesktopState>();
+                    let mut hud = state.hud.lock().unwrap();
+                    hud.x = position.x as f64;
+                    hud.y = position.y as f64;
+                    save_hud_settings(&app, &hud);
+                } else if let WindowEvent::Resized(size) = event {
+                    let app = window.app_handle();
+                    let state = app.state::<DesktopState>();
+                    let mut hud = state.hud.lock().unwrap();
+                    hud.width = size.width as f64;
+                    hud.height = size.height as f64;
+                    save_hud_settings(&app, &hud);
+                }
+            }
         })
         .build(tauri::generate_context!())
         .expect("error while building tiklive desktop")
@@ -187,8 +266,9 @@ fn build_tray(app: &tauri::AppHandle) {
 
     let open = MenuItem::with_id(app, "open", "Abrir panel", true, None::<&str>).unwrap();
     let refresh = MenuItem::with_id(app, "refresh", "Recargar atajos", true, None::<&str>).unwrap();
+    let hud_toggle = MenuItem::with_id(app, "hud-toggle", "Mostrar/Ocultar HUD", true, None::<&str>).unwrap();
     let quit = MenuItem::with_id(app, "quit", "Salir", true, None::<&str>).unwrap();
-    let menu = Menu::with_items(app, &[&open, &refresh, &quit]).unwrap();
+    let menu = Menu::with_items(app, &[&open, &refresh, &hud_toggle, &quit]).unwrap();
 
     let mut builder = TrayIconBuilder::with_id("main-tray")
         .menu(&menu)
@@ -196,6 +276,18 @@ fn build_tray(app: &tauri::AppHandle) {
         .on_menu_event(move |app, event| match event.id.as_ref() {
             "open" => show_main_window(app),
             "refresh" => shortcuts::refresh_shortcuts(app),
+            "hud-toggle" => {
+                let state = app.state::<DesktopState>();
+                let mut hud = state.hud.lock().unwrap();
+                hud.visible = !hud.visible;
+                let visible = hud.visible;
+                drop(hud);
+                if visible {
+                    let _ = hud::show_hud_window(app);
+                } else {
+                    let _ = hud::hide_hud_window(app);
+                }
+            }
             "quit" => app.exit(0),
             _ => {}
         });
@@ -259,4 +351,14 @@ fn stop_sidecar(app: &tauri::AppHandle) {
         let _ = child.kill();
         let _ = child.wait();
     }
+}
+
+/// Applies HUD settings to the window (creates if needed, updates properties).
+fn apply_hud_settings(app: &tauri::AppHandle, settings: &HudSettings, port: u16) {
+    let _ = hud::configure_hud_window(app, settings, port);
+}
+
+/// Saves HUD settings to the app config directory.
+fn save_hud_settings(app: &tauri::AppHandle, settings: &HudSettings) {
+    let _ = hud::save_settings(app, settings);
 }

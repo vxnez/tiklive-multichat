@@ -83,7 +83,9 @@ describe("ObsClient", () => {
     });
     client.connect();
     socket.receive({ op: 0, d: { rpcVersion: 1 } });
-    expect((socket.sent.find((message) => message.op === 1)?.d as { authentication?: string }).authentication).toBeUndefined();
+    expect(
+      (socket.sent.find((message) => message.op === 1)?.d as { authentication?: string }).authentication,
+    ).toBeUndefined();
     socket.receive({ op: 2, d: { negotiatedRpcVersion: 1 } });
     const list = socket.sent.filter((message) => message.op === 6).at(-1);
     socket.receive({
@@ -107,7 +109,10 @@ describe("ObsClient", () => {
     });
     await pending;
     expect(client.status.currentScene).toBe("Starting");
-    socket.receive({ op: 5, d: { eventType: "CurrentProgramSceneChanged", eventData: { sceneName: "Live" } } });
+    socket.receive({
+      op: 5,
+      d: { eventType: "CurrentProgramSceneChanged", eventData: { sceneName: "Live" } },
+    });
     expect(client.status.currentScene).toBe("Live");
     client.dispose();
   });
@@ -214,7 +219,11 @@ describe("ObsClient", () => {
     };
     socket.receive({
       op: 7,
-      d: { requestId: missingRequest.requestId, requestStatus: { result: true }, responseData: { sceneItems: [] } },
+      d: {
+        requestId: missingRequest.requestId,
+        requestStatus: { result: true },
+        responseData: { sceneItems: [] },
+      },
     });
     await expect(missing).rejects.toThrow("no existe en la escena «Live»");
     client.dispose();

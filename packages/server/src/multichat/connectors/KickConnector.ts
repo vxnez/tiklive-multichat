@@ -16,7 +16,8 @@ import type {
 } from "@tiklive/contracts";
 import type { WebSocketFactory, WebSocketLike } from "../../twitch/TwitchClient.ts";
 
-const PUSHER_URL = "wss://ws-us2.pusher.com/app/32cbd69e4b950bf97679?protocol=7&client=js&version=8.4.0&flash=false";
+const PUSHER_URL =
+  "wss://ws-us2.pusher.com/app/32cbd69e4b950bf97679?protocol=7&client=js&version=8.4.0&flash=false";
 const USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 const MAX_BACKOFF_MS = 30_000;
@@ -111,7 +112,8 @@ const collectRoles = (user: Record<string, unknown>, payload: Record<string, unk
 
 const parseUserBadges = (roles: Set<string>, slug: string): UnifiedBadge[] => {
   const badges: UnifiedBadge[] = [];
-  if (roles.has("moderator") || roles.has("mod")) badges.push({ setId: "moderator", id: "1", label: "Moderador" });
+  if (roles.has("moderator") || roles.has("mod"))
+    badges.push({ setId: "moderator", id: "1", label: "Moderador" });
   if (roles.has("subscriber")) badges.push({ setId: "subscriber", id: "1", label: "Suscriptor" });
   if (roles.has("vip")) badges.push({ setId: "vip", id: "1", label: "VIP" });
   if (roles.has("broadcaster") || roles.has("owner")) {
@@ -129,12 +131,12 @@ export const parseKickUser = (
   const message = asRecord(payload.message);
   const raw = asRecord(payload.user) ?? asRecord(payload.profile) ?? asRecord(message?.user);
   const slug = str(raw?.slug) ?? str(raw?.login) ?? str(raw?.username);
-  const displayName =
-    str(raw?.display_name) ?? str(raw?.name) ?? str(raw?.firstname) ?? slug ?? "kick_user";
+  const displayName = str(raw?.display_name) ?? str(raw?.name) ?? str(raw?.firstname) ?? slug ?? "kick_user";
   if (!raw && !slug) return undefined;
   const roles = collectRoles(raw ?? {}, payload);
-  const isBroadcaster = roles.has("broadcaster") || roles.has("owner") || (slug !== undefined && slug === channelSlug);
-  const id = raw ? str(raw.id) ?? (num(raw.id) !== undefined ? String(num(raw.id)) : undefined) : undefined;
+  const isBroadcaster =
+    roles.has("broadcaster") || roles.has("owner") || (slug !== undefined && slug === channelSlug);
+  const id = raw ? (str(raw.id) ?? (num(raw.id) !== undefined ? String(num(raw.id)) : undefined)) : undefined;
   const avatar = str(raw?.profile_picture) ?? str(raw?.img) ?? str(raw?.src);
   return {
     platform: "kick",
@@ -173,7 +175,8 @@ export const buildKickEvent = (
   const outer = asRecord(data);
   if (!outer) return undefined;
   // Kick wraps the real payload under `pusher.data`; fall back to the object itself.
-  const payload = asRecord(outer.pusher)?.data !== undefined ? (asRecord(asRecord(outer.pusher)!.data) ?? outer) : outer;
+  const payload =
+    asRecord(outer.pusher)?.data !== undefined ? (asRecord(asRecord(outer.pusher)!.data) ?? outer) : outer;
   const timestamp = now();
   const id = str(payload.id) ?? (num(payload.id) !== undefined ? String(num(payload.id)) : undefined);
   const user = parseKickUser(payload, channelSlug);
@@ -211,7 +214,11 @@ export const buildKickEvent = (
     };
   }
 
-  if (eventName === "App\\Events\\SubEvent" || eventName === "subscription" || eventName === "App\\Events\\SubscriptionEvent") {
+  if (
+    eventName === "App\\Events\\SubEvent" ||
+    eventName === "subscription" ||
+    eventName === "App\\Events\\SubscriptionEvent"
+  ) {
     if (!user) return undefined;
     const months = num(payload.months) ?? num(payload.total_months) ?? 1;
     const tier = str(payload.tier) ?? str(payload.subscription_tier) ?? "kick";
@@ -228,7 +235,11 @@ export const buildKickEvent = (
     };
   }
 
-  if (eventName === "App\\Events\\GiftEvent" || eventName === "App\\Events\\KicksEvent" || eventName === "gift") {
+  if (
+    eventName === "App\\Events\\GiftEvent" ||
+    eventName === "App\\Events\\KicksEvent" ||
+    eventName === "gift"
+  ) {
     if (!user) return undefined;
     const count = num(payload.count) ?? num(payload.quantity) ?? 1;
     const total = num(payload.total_amount) ?? num(payload.amount) ?? count;
@@ -291,7 +302,11 @@ export class KickConnector {
   #disposed = false;
 
   constructor(options: KickConnectorOptions) {
-    this.#slug = options.channel.trim().replace(/^https?:\/\/kick\.com\//i, "").replace(/^@/, "").toLowerCase();
+    this.#slug = options.channel
+      .trim()
+      .replace(/^https?:\/\/kick\.com\//i, "")
+      .replace(/^@/, "")
+      .toLowerCase();
     this.#onEvent = options.onEvent;
     this.#onStatus = options.onStatus;
     this.#webSocket = options.webSocketFactory ?? defaultWebSocketFactory;
@@ -400,7 +415,9 @@ export class KickConnector {
     try {
       socket = this.#webSocket(PUSHER_URL);
     } catch (cause) {
-      this.#scheduleReconnect(cause instanceof Error ? cause.message : "No se pudo abrir el WebSocket de Kick");
+      this.#scheduleReconnect(
+        cause instanceof Error ? cause.message : "No se pudo abrir el WebSocket de Kick",
+      );
       return;
     }
     this.#socket = socket;

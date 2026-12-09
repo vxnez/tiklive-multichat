@@ -93,7 +93,10 @@ export class PointsStore extends Context.Service<
       platform?: import("@tiklive/contracts").Platform,
     ) => Effect.Effect<DebitResult, PointsWriteError>;
     /** Clears every viewer's points for this streamer. Settings stay. Written to disk before it returns. */
-    readonly reset: (username: string, platform?: import("@tiklive/contracts").Platform) => Effect.Effect<void, PointsWriteError>;
+    readonly reset: (
+      username: string,
+      platform?: import("@tiklive/contracts").Platform,
+    ) => Effect.Effect<void, PointsWriteError>;
     /**
      * Drops every cached board so the next read goes back to the backing files, picking up
      * a backup import that replaced them on disk.

@@ -82,7 +82,11 @@ describe("parseKickContent", () => {
   it("normalizes part arrays with emote objects", () => {
     const parsed = parseKickContent([
       { type: "text", content: "gg " },
-      { type: "emote", emote: { id: "5", name: "KEKW", src: "https://cdn.kick/5.png" }, content: "[emote:5:KEKW]" },
+      {
+        type: "emote",
+        emote: { id: "5", name: "KEKW", src: "https://cdn.kick/5.png" },
+        content: "[emote:5:KEKW]",
+      },
     ]);
     expect(parsed.text).toBe("gg KEKW");
     expect(parsed.fragments[1]).toEqual({
@@ -186,7 +190,14 @@ describe("buildKickEvent", () => {
     const gift = buildKickEvent(
       {
         event: "App\\Events\\GiftEvent",
-        data: { id: 4, user: { slug: "backer" }, gift_name: "Kicks", quantity: 2, total_amount: 20, price: 10 },
+        data: {
+          id: 4,
+          user: { slug: "backer" },
+          gift_name: "Kicks",
+          quantity: 2,
+          total_amount: 20,
+          price: 10,
+        },
       },
       now,
       "streamer",
@@ -201,7 +212,9 @@ describe("buildKickEvent", () => {
 
   it("ignores unknown or malformed frames", () => {
     expect(buildKickEvent({ event: "member.joined", data: {} }, now, "streamer")).toBeUndefined();
-    expect(buildKickEvent({ event: "App\\Events\\ChatMessageEvent", data: "not-json" }, now, "streamer")).toBeUndefined();
+    expect(
+      buildKickEvent({ event: "App\\Events\\ChatMessageEvent", data: "not-json" }, now, "streamer"),
+    ).toBeUndefined();
     expect(buildKickEvent(null, now, "streamer")).toBeUndefined();
   });
 });

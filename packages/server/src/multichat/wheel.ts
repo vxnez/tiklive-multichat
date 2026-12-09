@@ -78,7 +78,9 @@ export class WheelStore {
     this.#segments = segments.map((segment) => ({ ...segment }));
     const write = this.#write
       .catch(() => undefined)
-      .then(() => (this.#path ? writeJson(this.#path, { version: 1, segments: this.#segments }) : Promise.resolve()));
+      .then(() =>
+        this.#path ? writeJson(this.#path, { version: 1, segments: this.#segments }) : Promise.resolve(),
+      );
     this.#write = write;
     await write;
   }

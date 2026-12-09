@@ -35,7 +35,11 @@ function makeTimers() {
   };
 }
 
-const segment = (label: string, weight: number, color = "#3e63dd"): Omit<WheelSegment, "id"> & { id?: string } => ({
+const segment = (
+  label: string,
+  weight: number,
+  color = "#3e63dd",
+): Omit<WheelSegment, "id"> & { id?: string } => ({
   label,
   weight,
   color,
@@ -140,7 +144,10 @@ describe("WheelManager.spin", () => {
   });
 
   it("runs the winner action after the spin animation and cancels on dispose", async () => {
-    const { manager, timers, actions, pendingSave } = await managerWith([segment("A", 1), segment("B", 1)], [0.1, 0.5]);
+    const { manager, timers, actions, pendingSave } = await managerWith(
+      [segment("A", 1), segment("B", 1)],
+      [0.1, 0.5],
+    );
     await manager.save(pendingSave);
     const spin = manager.spin();
     expect(actions.length).toBe(0);

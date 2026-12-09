@@ -140,7 +140,13 @@ function fragmentsOf(value: unknown, fallbackText: string): ReadonlyArray<Unifie
 function giftTier(value: unknown): string | undefined {
   const tier = str(value);
   if (!tier) return undefined;
-  return tier.startsWith("1000") ? "Tier 1" : tier.startsWith("2000") ? "Tier 2" : tier.startsWith("3000") ? "Tier 3" : tier;
+  return tier.startsWith("1000")
+    ? "Tier 1"
+    : tier.startsWith("2000")
+      ? "Tier 2"
+      : tier.startsWith("3000")
+        ? "Tier 3"
+        : tier;
 }
 
 export interface TwitchEventContext {
@@ -197,8 +203,7 @@ export function normalizeTwitchNotification(
         type: "chat",
         user: {
           ...user,
-          ...(str(event.broadcaster_user_id) !== undefined &&
-          str(event.broadcaster_user_id) === user.id
+          ...(str(event.broadcaster_user_id) !== undefined && str(event.broadcaster_user_id) === user.id
             ? { isBroadcaster: true }
             : {}),
         },

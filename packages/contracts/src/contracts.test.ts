@@ -379,7 +379,13 @@ describe("multichat tts queue and soundboard", () => {
   });
 
   it("soundboard.play decodes as a server message", () => {
-    const play = { type: "soundboard.play", padId: "ab12", label: "Boom", url: "/media/boom.mp3", volume: 80 };
+    const play = {
+      type: "soundboard.play",
+      padId: "ab12",
+      label: "Boom",
+      url: "/media/boom.mp3",
+      volume: 80,
+    };
     expect(Schema.decodeUnknownSync(MultichatServerMessage)(play)).toEqual(play);
   });
 
@@ -393,7 +399,9 @@ describe("multichat tts queue and soundboard", () => {
     expect(() => decode({ label: "atajo", url: "/media/a.mp3", volume: 10, shortcut: "F13" })).toThrow();
     expect(() => decode({ label: "url", url: "javascript:alert(1)", volume: 10 })).toThrow();
     for (const shortcut of ["F1", "F12", "Ctrl+1", "Alt+Shift+K"]) {
-      expect(Schema.is(SoundboardPad)({ id: "p", label: "x", url: "/media/a.mp3", volume: 1, shortcut })).toBe(true);
+      expect(
+        Schema.is(SoundboardPad)({ id: "p", label: "x", url: "/media/a.mp3", volume: 1, shortcut }),
+      ).toBe(true);
     }
   });
 });

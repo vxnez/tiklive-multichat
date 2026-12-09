@@ -185,7 +185,9 @@ async function buildAndPublish(opts: {
   if (!gh.ok) {
     console.warn("⚠️  GitHub CLI no disponible: no se publicarán instaladores en GitHub Releases.");
     if (gh.reason === "missing") {
-      console.warn("   • gh no está instalado. Descárgalo: https://cli.github.com/ (o `winget install GitHub.cli`)");
+      console.warn(
+        "   • gh no está instalado. Descárgalo: https://cli.github.com/ (o `winget install GitHub.cli`)",
+      );
     } else {
       console.warn("   • gh no está autenticado. Ejecuta: gh auth login");
     }

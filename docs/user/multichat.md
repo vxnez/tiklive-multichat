@@ -4,7 +4,7 @@ TikLive Multichat es un fork de escritorio de [tiklive](https://github.com/talka
 para Windows. Conserva el motor original de TikTok LIVE y añade Twitch, un chat
 unificado, una interfaz nueva y control de OBS por WebSocket. El shell de
 escritorio es **Tauri v2** (`apps/tauri-desktop`): un ejecutable Rust que lanza
-el servidor como proceso hijo (*sidecar*). El instalador se genera con NSIS y no
+el servidor como proceso hijo (_sidecar_). El instalador se genera con NSIS y no
 necesita Bun ni una terminal para funcionar.
 
 - Instalador: se compila en
@@ -280,13 +280,13 @@ Además de las rutas de audio, hay dos integraciones independientes:
    `/ws/multichat` a todas las instancias abiertas del overlay, incluida la
    browser source de OBS.
 
-    Además, **Chat**, **Alertas**, **Objetivo** y **Ranking** tienen el
-    interruptor **Feed multichat (sin sesión)** (activado por defecto), que hace
-    que la URL —vista previa y Browser Source— use el feed unificado
-    `/ws/multichat` (`?multichat=1`) en lugar de la sesión de TikTok: reciben en
-    vivo los eventos multichat reales y las pruebas, sin necesidad de sesión
-    abierta. **Encuesta** y **Ruleta** ya funcionaban siempre sobre
-    `/ws/multichat`.
+   Además, **Chat**, **Alertas**, **Objetivo** y **Ranking** tienen el
+   interruptor **Feed multichat (sin sesión)** (activado por defecto), que hace
+   que la URL —vista previa y Browser Source— use el feed unificado
+   `/ws/multichat` (`?multichat=1`) en lugar de la sesión de TikTok: reciben en
+   vivo los eventos multichat reales y las pruebas, sin necesidad de sesión
+   abierta. **Encuesta** y **Ruleta** ya funcionaban siempre sobre
+   `/ws/multichat`.
 
    La tarjeta **Vista previa del overlay** también ofrece **Iniciar prueba
    continua**: envía eventos simulados de TikTok, Twitch, Kick y YouTube con
@@ -296,15 +296,15 @@ Además de las rutas de audio, hay dos integraciones independientes:
    muestra cuántos eventos se han enviado. La prueba se detiene al cerrar o
    recargar el dashboard. Los botones individuales **Enviar evento de prueba**
    y la **prueba continua** recorren ahora el
-    **pipeline real** de multichat aunque no haya ninguna sesión ni conexión
-    activa: disparan las Reglas Unificadas (sonidos del soundboard, TTS Piper,
-    acciones de OBS), suman puntos de ranking, avanzan contadores, votan la
-    **encuesta activa** (la rotación envía votos numéricos cada dos pasos de
-    chat cuando hay encuesta abierta) y giran la **ruleta real** cada 12
-    eventos. Se reflejan en tiempo real en las 6 vistas previas y en cualquier
-    Browser Source, porque viajan por `/ws/multichat`. Para un preview aislado
-    (sin efectos ni historial) la API acepta `live: false`, y el botón Probar de
-    cada regla siempre simula en privado.
+   **pipeline real** de multichat aunque no haya ninguna sesión ni conexión
+   activa: disparan las Reglas Unificadas (sonidos del soundboard, TTS Piper,
+   acciones de OBS), suman puntos de ranking, avanzan contadores, votan la
+   **encuesta activa** (la rotación envía votos numéricos cada dos pasos de
+   chat cuando hay encuesta abierta) y giran la **ruleta real** cada 12
+   eventos. Se reflejan en tiempo real en las 6 vistas previas y en cualquier
+   Browser Source, porque viajan por `/ws/multichat`. Para un preview aislado
+   (sin efectos ni historial) la API acepta `live: false`, y el botón Probar de
+   cada regla siempre simula en privado.
 
    Las pestañas **Encuesta** y **Ruleta** de la vista previa cargan datos de
    demostración con `?demo=1` cuando todavía no existe una encuesta o ruleta
@@ -312,6 +312,7 @@ Además de las rutas de audio, hay dos integraciones independientes:
    botón **Girar de prueba** lanza una animación local sin modificar la
    configuración guardada. Los botones **Copiar URL** y **Abrir en navegador**
    siguen entregando la URL limpia, sin `?demo=1`.
+
 2. **Control por WebSocket v5**: en **OBS Studio → Conexión**, activa el control,
    usa `ws://127.0.0.1:4455` (o la URL configurada en OBS) y la contraseña de
    OBS si existe. La app puede listar escenas y cambiar la escena actual, y las
@@ -416,13 +417,13 @@ requiere firma para probarla. `tauri:sidecars` compila el servidor con
 
 ## 12. Solución de problemas
 
-| Problema | Comprobación |
-| --- | --- |
-| La app no abre o muestra error de puerto | Cierra otro proceso en `127.0.0.1:8090` o ajusta `TIKLIVE_DESKTOP_PORT`. |
-| Twitch no conecta | Comprueba el Client ID, que la app sea Public, que el canal exista y que hayas completado la autorización. |
-| Twitch no envía mensajes | La cuenta debe tener los scopes `user:write:chat` y `user:bot`/`channel:bot`; el destino debe ser Twitch. |
-| OBS no conecta | Activa WebSocket v5 en OBS, usa el puerto 4455 y la contraseña correcta. |
-| No se oyen alertas | Revisa el volumen del reproductor y que la regla esté activa; la ventana de la app debe estar abierta (o un overlay de OBS reproduciendo). En la app de escritorio usa una voz `piper:...`: las voces del sistema no se reproducen de forma nativa. |
-| OBS no captura el audio de la app | Agrega **Captura de audio de aplicación (BETA)**, elige **TikLive Multichat** y reproduce un sonido para que Windows registre la sesión. No uses **Captura de audio del escritorio** ni `msedgewebview2.exe`. |
-| No aparecen los puntos antiguos | Comprueba que la app usa `%APPDATA%\app.tiklive.desktop`; copia `points/` desde `%APPDATA%\tiklive` si vienes de una versión anterior. |
-| Desinstalar | Usa **Configuración de Windows → Aplicaciones** o el desinstalador del menú Inicio. Los datos de `%APPDATA%\TikLive Multichat` se conservan; bórralos manualmente si quieres empezar de cero. |
+| Problema                                 | Comprobación                                                                                                                                                                                                                                        |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| La app no abre o muestra error de puerto | Cierra otro proceso en `127.0.0.1:8090` o ajusta `TIKLIVE_DESKTOP_PORT`.                                                                                                                                                                            |
+| Twitch no conecta                        | Comprueba el Client ID, que la app sea Public, que el canal exista y que hayas completado la autorización.                                                                                                                                          |
+| Twitch no envía mensajes                 | La cuenta debe tener los scopes `user:write:chat` y `user:bot`/`channel:bot`; el destino debe ser Twitch.                                                                                                                                           |
+| OBS no conecta                           | Activa WebSocket v5 en OBS, usa el puerto 4455 y la contraseña correcta.                                                                                                                                                                            |
+| No se oyen alertas                       | Revisa el volumen del reproductor y que la regla esté activa; la ventana de la app debe estar abierta (o un overlay de OBS reproduciendo). En la app de escritorio usa una voz `piper:...`: las voces del sistema no se reproducen de forma nativa. |
+| OBS no captura el audio de la app        | Agrega **Captura de audio de aplicación (BETA)**, elige **TikLive Multichat** y reproduce un sonido para que Windows registre la sesión. No uses **Captura de audio del escritorio** ni `msedgewebview2.exe`.                                       |
+| No aparecen los puntos antiguos          | Comprueba que la app usa `%APPDATA%\app.tiklive.desktop`; copia `points/` desde `%APPDATA%\tiklive` si vienes de una versión anterior.                                                                                                              |
+| Desinstalar                              | Usa **Configuración de Windows → Aplicaciones** o el desinstalador del menú Inicio. Los datos de `%APPDATA%\TikLive Multichat` se conservan; bórralos manualmente si quieres empezar de cero.                                                       |

@@ -48,15 +48,15 @@ Example: `/overlays/chat.html?username=yourname&max=8&fade=0`
 
 Shows gift, follow, subscribe and share alerts one at a time, in a queue.
 
-| Param      | Default    | Meaning                                       |
-| ---------- | ---------- | --------------------------------------------- |
-| `username` | auto       | Streamer to follow; see below                 |
-| `demo`     | off        | `1` plays the fake demo stream instead        |
-| `min`      | `1`        | Minimum coins for a gift alert                |
-| `duration` | `5`        | Seconds each alert stays on screen            |
-| `follows`  | on         | `0` turns follow alerts off                   |
-| `subs`     | on         | `0` turns subscribe alerts off                |
-| `shares`   | on         | `0` turns share alerts off                    |
+| Param      | Default | Meaning                                |
+| ---------- | ------- | -------------------------------------- |
+| `username` | auto    | Streamer to follow; see below          |
+| `demo`     | off     | `1` plays the fake demo stream instead |
+| `min`      | `1`     | Minimum coins for a gift alert         |
+| `duration` | `5`     | Seconds each alert stays on screen     |
+| `follows`  | on      | `0` turns follow alerts off            |
+| `subs`     | on      | `0` turns subscribe alerts off         |
+| `shares`   | on      | `0` turns share alerts off             |
 
 Gift alerts fire once, when a streak ends, and use the final total.
 

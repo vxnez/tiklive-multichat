@@ -30,7 +30,9 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const key = `${process.platform}-${process.arch}`;
 const platform = PLATFORMS[key];
 if (!platform) {
-  console.error(`stage-tauri-binaries: unsupported platform ${key}. Known: ${Object.keys(PLATFORMS).join(", ")}`);
+  console.error(
+    `stage-tauri-binaries: unsupported platform ${key}. Known: ${Object.keys(PLATFORMS).join(", ")}`,
+  );
   process.exit(1);
 }
 

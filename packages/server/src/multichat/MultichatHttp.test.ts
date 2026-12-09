@@ -403,7 +403,9 @@ describe("unified rule migration", () => {
         trigger: { types: ["subscribe"] },
         steps: [{ kind: "speak", text: "Suscripción" }],
       };
-      expect((await put(base, "/api/multichat/rules", { revision: 0, rules: [subscribeRule] })).status).toBe(200);
+      expect((await put(base, "/api/multichat/rules", { revision: 0, rules: [subscribeRule] })).status).toBe(
+        200,
+      );
 
       const tiktok = await json(await simulate(base, { platform: "tiktok", type: "subscribe" }));
       const twitch = await json(await simulate(base, { platform: "twitch", type: "subscribe" }));
@@ -560,7 +562,10 @@ describe("local event simulator", () => {
         trigger: { types: ["gift"], giftName: "rosa", minCount: 2 },
         steps: [{ kind: "speak", text: "{nickname} envió {count} {giftName}" }],
       };
-      const saved = await put(base, "/api/multichat/rules", { revision: 0, rules: [giftRule, sharedRule, kickGiftRule] });
+      const saved = await put(base, "/api/multichat/rules", {
+        revision: 0,
+        rules: [giftRule, sharedRule, kickGiftRule],
+      });
       expect(saved.status).toBe(200);
 
       const gift = await simulate(base, {
@@ -630,7 +635,12 @@ describe("local event simulator", () => {
 
       for (const platform of ["kick", "youtube"] as const) {
         const chat = await json(
-          await simulate(base, { platform, type: "chat", username: "fan", message: "hola desde " + platform }),
+          await simulate(base, {
+            platform,
+            type: "chat",
+            username: "fan",
+            message: "hola desde " + platform,
+          }),
         );
         expect(chat.matched).toBe(1);
         expect(chat.actions[0].ruleId).toBe("shared-chat");
@@ -886,7 +896,10 @@ describe("overlay alert control", () => {
 
         const ok = await control(base, { action: "clear" }, "?token=s3cret");
         expect(ok.status).toBe(200);
-        await client.waitFor((m) => m.type === "overlay.control" && m.action === "clear", "authenticated control");
+        await client.waitFor(
+          (m) => m.type === "overlay.control" && m.action === "clear",
+          "authenticated control",
+        );
       } finally {
         closeAll(open);
       }
@@ -942,7 +955,12 @@ class FakeObsSocket {
           : {};
     this.#later({
       op: 7,
-      d: { requestId: d.requestId, requestType: d.requestType, requestStatus: { result: true, code: 100 }, responseData },
+      d: {
+        requestId: d.requestId,
+        requestType: d.requestType,
+        requestStatus: { result: true, code: 100 },
+        responseData,
+      },
     });
   }
   close(): void {
@@ -984,7 +1002,9 @@ describe("Fase A rules API", () => {
     serve({ dataDir: dataDir() }, async (base) => {
       const saved = await put(base, "/api/multichat/rules", {
         revision: 0,
-        rules: [{ ...misilesRule, allowedRoles: ["moderator", "broadcaster"], cooldown: 60, userCooldown: 5 }],
+        rules: [
+          { ...misilesRule, allowedRoles: ["moderator", "broadcaster"], cooldown: 60, userCooldown: 5 },
+        ],
       });
       expect(saved.status).toBe(200);
       const body = await json(saved);
@@ -1156,7 +1176,9 @@ describe("Fase A rules API", () => {
           },
         },
         async (base) => {
-          expect((await put(base, "/api/multichat/rules", { revision: 0, rules: [misilesRule] })).status).toBe(200);
+          expect(
+            (await put(base, "/api/multichat/rules", { revision: 0, rules: [misilesRule] })).status,
+          ).toBe(200);
           const settings = await put(base, "/api/multichat/settings/obs", {
             enabled: true,
             url: "ws://127.0.0.1:4455",
@@ -1193,7 +1215,9 @@ describe("Fase A rules API", () => {
               const body = await json(await fetch(`${base.http}/api/multichat/counters`));
               return body.counters.misiles === 1;
             });
-            await waitUntil("set scene sent", () => obsSockets[0]!.requestTypes().includes("SetCurrentProgramScene"));
+            await waitUntil("set scene sent", () =>
+              obsSockets[0]!.requestTypes().includes("SetCurrentProgramScene"),
+            );
             await waitUntil("toggle source sent", () =>
               obsSockets[0]!.requestTypes().includes("SetSceneItemEnabled"),
             );
@@ -1209,7 +1233,9 @@ describe("Fase A rules API", () => {
             // OBS ran fine: no warning landed in the activity history.
             const history = await json(await fetch(`${base.http}/api/multichat/history?limit=50`));
             expect(
-              history.events.some((event: Msg) => event.type === "system" && event.originalType === "rule-warning"),
+              history.events.some(
+                (event: Msg) => event.type === "system" && event.originalType === "rule-warning",
+              ),
             ).toBe(false);
           } finally {
             closeAll(open);
@@ -1232,9 +1258,9 @@ describe("Fase A rules API", () => {
         { dataDir: dataDir(), tiktok: Layer.mergeAll(fakeTikTokWebLayer({ live: true }), tiktokFake.layer) },
         async (base) => {
           // OBS stays disabled in settings: the rule must still run, with a warning in history.
-          expect((await put(base, "/api/multichat/rules", { revision: 0, rules: [misilesRule] })).status).toBe(
-            200,
-          );
+          expect(
+            (await put(base, "/api/multichat/rules", { revision: 0, rules: [misilesRule] })).status,
+          ).toBe(200);
           const open: Array<Client> = [];
           try {
             const player = await connect(`${base.ws}/ws/multichat?subscribe=1`, open);
@@ -1277,7 +1303,11 @@ describe("Fase A rules API", () => {
   it.live("tts settings merge defaults on disk and control endpoints answer with the queue state", () =>
     serve({ dataDir: dataDir() }, async (base) => {
       const fresh = await json(await fetch(`${base.http}/api/multichat/settings`));
-      expect(fresh.tts).toEqual({ enabled: true, policy: { maxChars: 180, dedupeWindowSec: 10 }, profiles: {} });
+      expect(fresh.tts).toEqual({
+        enabled: true,
+        policy: { maxChars: 180, dedupeWindowSec: 10 },
+        profiles: {},
+      });
       expect(fresh.alertLanguage).toBe("es-MX");
       expect(fresh.ttsOnlySpanish).toBe(true);
 
@@ -1375,9 +1405,7 @@ describe("Fase A rules API", () => {
             // Same user, same normalized text a moment later: the anti-spam window drops it.
             tiktokFake.sockets[0]!.receive(chatFrame("2", "!hola", "9202", Date.now()));
             await new Promise((resolve) => setTimeout(resolve, 250));
-            const speaks = player.messages.filter(
-              (m) => m.type === "action" && m.ruleId === "saludo-cola",
-            );
+            const speaks = player.messages.filter((m) => m.type === "action" && m.ruleId === "saludo-cola");
             expect(speaks.length).toBe(1);
           } finally {
             closeAll(open);
@@ -1422,11 +1450,17 @@ describe("Fase A rules API", () => {
             });
             await waitUntil("tiktok socket", () => tiktokFake.sockets.length > 0);
 
-            tiktokFake.sockets[0]!.receive(chatFrame("1", "nice gameplay bro, where are you from?", "9201", Date.now()));
+            tiktokFake.sockets[0]!.receive(
+              chatFrame("1", "nice gameplay bro, where are you from?", "9201", Date.now()),
+            );
             await new Promise((resolve) => setTimeout(resolve, 250));
-            expect(player.messages.filter((m) => m.type === "action" && m.ruleId === "leer-chat")).toHaveLength(0);
+            expect(
+              player.messages.filter((m) => m.type === "action" && m.ruleId === "leer-chat"),
+            ).toHaveLength(0);
 
-            tiktokFake.sockets[0]!.receive(chatFrame("2", "bro qué buen stream estuvo ese clutch", "9202", Date.now()));
+            tiktokFake.sockets[0]!.receive(
+              chatFrame("2", "bro qué buen stream estuvo ese clutch", "9202", Date.now()),
+            );
             const spoken = await player.waitFor(
               (m) => m.type === "action" && m.ruleId === "leer-chat",
               "Spanish spanglish speak action",
@@ -1503,12 +1537,12 @@ describe("Fase A rules API", () => {
       yield* serve({ dataDir: dir }, async (base) => {
         const list = await json(await fetch(`${base.http}/api/soundboard`));
         expect(list.pads[0]?.label).toBe("Boom 2");
-        expect((await fetch(`${base.http}/api/soundboard/${list.pads[0].id}`, { method: "DELETE" })).status).toBe(
-          200,
-        );
-        expect((await fetch(`${base.http}/api/soundboard/${list.pads[0].id}`, { method: "DELETE" })).status).toBe(
-          404,
-        );
+        expect(
+          (await fetch(`${base.http}/api/soundboard/${list.pads[0].id}`, { method: "DELETE" })).status,
+        ).toBe(200);
+        expect(
+          (await fetch(`${base.http}/api/soundboard/${list.pads[0].id}`, { method: "DELETE" })).status,
+        ).toBe(404);
       });
     }),
   );
@@ -1535,7 +1569,9 @@ describe("Fase C interactivity", () => {
             expect((await json(await fetch(`${base.http}/api/poll`))).poll).toBeNull();
 
             // Only two to six options are accepted.
-            expect((await post(base, "/api/poll", { question: "x", options: [{ label: "solo" }] })).status).toBe(400);
+            expect(
+              (await post(base, "/api/poll", { question: "x", options: [{ label: "solo" }] })).status,
+            ).toBe(400);
 
             const created = await json(
               await post(base, "/api/poll", {
@@ -1545,7 +1581,10 @@ describe("Fase C interactivity", () => {
               }),
             );
             expect(created.poll.options.map((o: Msg) => o.key)).toEqual(["1", "2", "3"]);
-            const pushed = await player.waitFor((m) => m.type === "poll.update" && m.poll !== null, "poll created");
+            const pushed = await player.waitFor(
+              (m) => m.type === "poll.update" && m.poll !== null,
+              "poll created",
+            );
             expect(pushed.poll.id).toBe(created.poll.id);
             expect(pushed.poll.status).toBe("open");
 
@@ -1585,10 +1624,15 @@ describe("Fase C interactivity", () => {
 
             // A new poll replaces the closed one; DELETE hides it again.
             const second = await json(
-              await post(base, "/api/poll", { question: "Otra", options: [{ label: "Sí" }, { label: "No" }] }),
+              await post(base, "/api/poll", {
+                question: "Otra",
+                options: [{ label: "Sí" }, { label: "No" }],
+              }),
             );
             expect(second.poll.status).toBe("open");
-            expect(await json(await fetch(`${base.http}/api/poll`, { method: "DELETE" }))).toEqual({ ok: true });
+            expect(await json(await fetch(`${base.http}/api/poll`, { method: "DELETE" }))).toEqual({
+              ok: true,
+            });
             expect((await json(await fetch(`${base.http}/api/poll`))).poll).toBeNull();
             await player.waitFor((m) => m.type === "poll.update" && m.poll === null, "poll cleared");
           } finally {
@@ -1611,7 +1655,11 @@ describe("Fase C interactivity", () => {
           expect((await post(base, "/api/wheel/spin")).status).toBe(400);
 
           const tooMany = await put(base, "/api/wheel", {
-            segments: Array.from({ length: 25 }, (_, index) => ({ label: `s${index}`, weight: 1, color: "#e5484d" })),
+            segments: Array.from({ length: 25 }, (_, index) => ({
+              label: `s${index}`,
+              weight: 1,
+              color: "#e5484d",
+            })),
           });
           expect(tooMany.status).toBe(400);
 
@@ -1693,7 +1741,9 @@ describe("Fase C interactivity", () => {
             const id: string = saved.reward.id;
 
             // Titles clash case- and space-insensitively.
-            expect((await post(base, "/api/rewards", { title: "  elegir CANCIÓN ", cost: 10 })).status).toBe(400);
+            expect((await post(base, "/api/rewards", { title: "  elegir CANCIÓN ", cost: 10 })).status).toBe(
+              400,
+            );
 
             const redeemed = await json(
               await post(base, `/api/rewards/${id}/redeem`, { userId: "42", nickname: "Viewer" }),
@@ -1719,13 +1769,10 @@ describe("Fase C interactivity", () => {
               }),
             );
             tiktokFake.sockets[0]!.receive(chatFrame("2", "!baile", "9102", Date.now()));
-            await waitUntil(
-              "chat redemption",
-              async () => {
-                const shop = await json(await fetch(`${base.http}/api/rewards`));
-                return shop.history.some((h: Msg) => h.rewardId === second.reward.id && h.source === "chat");
-              },
-            );
+            await waitUntil("chat redemption", async () => {
+              const shop = await json(await fetch(`${base.http}/api/rewards`));
+              return shop.history.some((h: Msg) => h.rewardId === second.reward.id && h.source === "chat");
+            });
             const afterChat = await json(await fetch(`${base.http}/api/sessions/fake/points/42`));
             expect(afterChat.points).toBe(200);
 
@@ -1839,65 +1886,72 @@ describe("Fase D connectors and backup", () => {
     }),
   );
 
-  it.live("exports and imports the portable backup zip with hot reload", () =>
-    serve({ dataDir: dataDir() }, async (base) => {
-      // Persist a chat setting first so the backup has real content.
-      expect((await put(base, "/api/multichat/settings/chat", { ...chatSettings, historyLimit: 300 })).status).toBe(
-        200,
-      );
+  it.live(
+    "exports and imports the portable backup zip with hot reload",
+    () =>
+      serve({ dataDir: dataDir() }, async (base) => {
+        // Persist a chat setting first so the backup has real content.
+        expect(
+          (await put(base, "/api/multichat/settings/chat", { ...chatSettings, historyLimit: 300 })).status,
+        ).toBe(200);
 
-      const exported = await fetch(`${base.http}/api/backup/export`);
-      expect(exported.status).toBe(200);
-      expect(exported.headers.get("content-type")).toBe("application/zip");
-      expect(exported.headers.get("content-disposition")).toMatch(
-        /filename="tiklive-backup-\d{4}-\d{2}-\d{2}\.zip"/,
-      );
-      const bytes = new Uint8Array(await exported.arrayBuffer());
-      expect(bytes[0]).toBe(0x50);
-      expect(bytes[1]).toBe(0x4b);
-      const entries = decodeZip(bytes);
-      expect(entries.has("manifest.json")).toBe(true);
-      expect(entries.has("multichat/settings.json")).toBe(true);
-      const manifest = JSON.parse(new TextDecoder().decode(entries.get("manifest.json") ?? new Uint8Array()));
-      expect(manifest.app).toBe("tiklive");
-      expect(manifest.schemaVersion).toBe(1);
+        const exported = await fetch(`${base.http}/api/backup/export`);
+        expect(exported.status).toBe(200);
+        expect(exported.headers.get("content-type")).toBe("application/zip");
+        expect(exported.headers.get("content-disposition")).toMatch(
+          /filename="tiklive-backup-\d{4}-\d{2}-\d{2}\.zip"/,
+        );
+        const bytes = new Uint8Array(await exported.arrayBuffer());
+        expect(bytes[0]).toBe(0x50);
+        expect(bytes[1]).toBe(0x4b);
+        const entries = decodeZip(bytes);
+        expect(entries.has("manifest.json")).toBe(true);
+        expect(entries.has("multichat/settings.json")).toBe(true);
+        const manifest = JSON.parse(
+          new TextDecoder().decode(entries.get("manifest.json") ?? new Uint8Array()),
+        );
+        expect(manifest.app).toBe("tiklive");
+        expect(manifest.schemaVersion).toBe(1);
 
-      const imported = await fetch(`${base.http}/api/backup/import`, {
-        method: "POST",
-        headers: { "content-type": "application/zip" },
-        body: bytes,
-      });
-      expect(imported.status).toBe(200);
-      const importBody = await json(imported);
-      expect(importBody.ok).toBe(true);
-      expect(Array.isArray(importBody.files)).toBe(true);
-      expect(importBody.files.length).toBeGreaterThanOrEqual(1);
+        const imported = await fetch(`${base.http}/api/backup/import`, {
+          method: "POST",
+          headers: { "content-type": "application/zip" },
+          body: bytes,
+        });
+        expect(imported.status).toBe(200);
+        const importBody = await json(imported);
+        expect(importBody.ok).toBe(true);
+        expect(Array.isArray(importBody.files)).toBe(true);
+        expect(importBody.files.length).toBeGreaterThanOrEqual(1);
 
-      // Re-importing a crafted backup must hot-reload the live settings.
-      const swapped = encodeZip([
-        {
-          name: "manifest.json",
-          data: new TextEncoder().encode(
-            `${JSON.stringify({ schemaVersion: 1, app: "tiklive", createdAt: new Date().toISOString(), counts: { files: 1, bytes: 1, sections: { multichat: 1 } } })}\n`,
-          ),
-        },
-        {
-          name: "multichat/settings.json",
-          data: new TextEncoder().encode(
-            JSON.stringify({ version: 1, twitch: { enabled: true, clientId: "", channel: "restaurado", autoConnect: false } }),
-          ),
-        },
-      ]);
-      const second = await fetch(`${base.http}/api/backup/import`, {
-        method: "POST",
-        headers: { "content-type": "application/zip" },
-        body: new Blob([swapped]),
-      });
-      expect(second.status).toBe(200);
-      const settingsAfter = await json(await fetch(`${base.http}/api/multichat/settings`));
-      expect(settingsAfter.twitch.channel).toBe("restaurado");
-      expect(settingsAfter.chat.historyLimit).toBe(1000);
-    }),
+        // Re-importing a crafted backup must hot-reload the live settings.
+        const swapped = encodeZip([
+          {
+            name: "manifest.json",
+            data: new TextEncoder().encode(
+              `${JSON.stringify({ schemaVersion: 1, app: "tiklive", createdAt: new Date().toISOString(), counts: { files: 1, bytes: 1, sections: { multichat: 1 } } })}\n`,
+            ),
+          },
+          {
+            name: "multichat/settings.json",
+            data: new TextEncoder().encode(
+              JSON.stringify({
+                version: 1,
+                twitch: { enabled: true, clientId: "", channel: "restaurado", autoConnect: false },
+              }),
+            ),
+          },
+        ]);
+        const second = await fetch(`${base.http}/api/backup/import`, {
+          method: "POST",
+          headers: { "content-type": "application/zip" },
+          body: new Blob([swapped]),
+        });
+        expect(second.status).toBe(200);
+        const settingsAfter = await json(await fetch(`${base.http}/api/multichat/settings`));
+        expect(settingsAfter.twitch.channel).toBe("restaurado");
+        expect(settingsAfter.chat.historyLimit).toBe(1000);
+      }),
     { timeout: 30_000 },
   );
 
@@ -1914,7 +1968,12 @@ describe("Fase D connectors and backup", () => {
         {
           name: "manifest.json",
           data: new TextEncoder().encode(
-            JSON.stringify({ schemaVersion: 1, app: "tiklive", createdAt: "", counts: { files: 1, bytes: 1, sections: {} } }),
+            JSON.stringify({
+              schemaVersion: 1,
+              app: "tiklive",
+              createdAt: "",
+              counts: { files: 1, bytes: 1, sections: {} },
+            }),
           ),
         },
         { name: "../escape.txt", data: new TextEncoder().encode("pwned") },
@@ -1937,4 +1996,3 @@ describe("Fase D connectors and backup", () => {
     }),
   );
 });
-

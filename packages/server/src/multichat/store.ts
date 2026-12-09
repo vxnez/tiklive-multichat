@@ -69,9 +69,14 @@ function mergeSettings(raw: unknown): unknown {
     chat: merge("chat", defaults.chat),
     obs: merge("obs", defaults.obs),
     // The policy is merged field by field: partial older files keep the other defaults.
-    tts: ttsRaw === undefined
-      ? defaults.tts
-      : { ...defaults.tts, ...ttsRaw, ...(policyRaw === undefined ? {} : { policy: { ...defaults.tts.policy, ...policyRaw } }) },
+    tts:
+      ttsRaw === undefined
+        ? defaults.tts
+        : {
+            ...defaults.tts,
+            ...ttsRaw,
+            ...(policyRaw === undefined ? {} : { policy: { ...defaults.tts.policy, ...policyRaw } }),
+          },
   };
 }
 
