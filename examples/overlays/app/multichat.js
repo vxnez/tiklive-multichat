@@ -2380,12 +2380,22 @@ function platformTagEl(platform, label) {
 
   // In the desktop app previews also go through the Rust WASAPI player. Otherwise they
   // would be the last sounds coming out of msedgewebview2.exe.
-  function previewNatively(url, volume) {
-    if (!IS_DESKTOP_APP || !window.__tikliveTauri?.invoke) return false;
-    void window.__tikliveTauri
+  // Asks the app's native WASAPI player to preview a URL. Resolves true only after the
+  // worker queued it. On failure it shows the exact error and resolves false so callers
+  // fall back to the web player: preview never fails silently.
+  function previewNatively(url, volume, status) {
+    if (!IS_DESKTOP_APP || !window.__tikliveTauri?.invoke) return Promise.resolve(false);
+    return window.__tikliveTauri
       .invoke("audio_play", { url, volume: Math.min(1, Math.max(0, Number(volume) || 0)) })
-      .catch(() => {});
-    return true;
+      .then(
+        () => true,
+        (error) => {
+          if (status) {
+            status.textContent = `El audio nativo falló: ${String(error?.message ?? error)}. Usando el reproductor web.`;
+          }
+          return false;
+        },
+      );
   }
 
   let voicePreviewAudio;
@@ -2411,24 +2421,28 @@ function platformTagEl(platform, label) {
         rate: String(boundedRate),
       });
       const url = withToken(`/api/tts/speak?${query}`);
-      if (previewNatively(url, boundedVolume)) {
-        status.textContent = `Vista previa Piper: «${text.slice(0, 90)}${text.length > 90 ? "…" : ""}»`;
-        return;
-      }
-      const audio = new Audio(url);
-      voicePreviewAudio = audio;
-      audio.volume = boundedVolume;
-      audio.onerror = () => {
-        if (voicePreviewAudio === audio) voicePreviewAudio = undefined;
-        status.textContent = "No se pudo reproducir la vista previa de la voz Piper.";
+      const previewLabel = `Vista previa Piper: «${text.slice(0, 90)}${text.length > 90 ? "…" : ""}»`;
+      const playWebVoicePreview = () => {
+        const audio = new Audio(url);
+        voicePreviewAudio = audio;
+        audio.volume = boundedVolume;
+        audio.onerror = () => {
+          if (voicePreviewAudio === audio) voicePreviewAudio = undefined;
+          status.textContent = "No se pudo reproducir la vista previa de la voz Piper.";
+        };
+        audio.onended = () => {
+          if (voicePreviewAudio === audio) voicePreviewAudio = undefined;
+        };
+        audio.play().catch((error) => {
+          status.textContent = `No se pudo reproducir la vista previa: ${error.message}`;
+        });
+        status.textContent = previewLabel;
       };
-      audio.onended = () => {
-        if (voicePreviewAudio === audio) voicePreviewAudio = undefined;
-      };
-      audio.play().catch((error) => {
-        status.textContent = `No se pudo reproducir la vista previa: ${error.message}`;
+      status.textContent = "Sintetizando en la app…";
+      void previewNatively(url, boundedVolume, status).then((ok) => {
+        if (ok) status.textContent = previewLabel;
+        else playWebVoicePreview();
       });
-      status.textContent = `Vista previa Piper: «${text.slice(0, 90)}${text.length > 90 ? "…" : ""}»`;
       return;
     }
 
@@ -2467,27 +2481,30 @@ function platformTagEl(platform, label) {
       introPreviewAudio = undefined;
     }
     const volume = boundedNumber($("rule-intro-volume").value, 0, 1, 1);
-    if (previewNatively(url, volume)) {
-      status.textContent = "Reproduciendo en la app…";
-      return;
-    }
-    const audio = new Audio(url);
-    audio.volume = volume;
-    audio.onerror = () => {
-      status.textContent = "No se pudo reproducir el sonido.";
-    };
-    audio.onended = () => {
-      status.textContent = "";
-    };
-    introPreviewAudio = audio;
-    audio.play().then(
-      () => {
-        status.textContent = "Reproduciendo…";
-      },
-      () => {
+    const playWebIntro = () => {
+      const audio = new Audio(url);
+      audio.volume = volume;
+      audio.onerror = () => {
         status.textContent = "No se pudo reproducir el sonido.";
-      },
-    );
+      };
+      audio.onended = () => {
+        status.textContent = "";
+      };
+      introPreviewAudio = audio;
+      audio.play().then(
+        () => {
+          status.textContent = "Reproduciendo…";
+        },
+        () => {
+          status.textContent = "No se pudo reproducir el sonido.";
+        },
+      );
+    };
+    status.textContent = "Preparando en la app…";
+    void previewNatively(url, volume, status).then((ok) => {
+      if (ok) status.textContent = "Reproduciendo en la app…";
+      else playWebIntro();
+    });
   }
 
   async function loadMediaLibrary() {
