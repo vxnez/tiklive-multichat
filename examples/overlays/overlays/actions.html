@@ -218,10 +218,49 @@
       function nativeLevel(volume) {
         return clamp01((volume ?? 1) * masterVolume);
       }
+      // Asks the Rust worker to queue a track on the app's WASAPI stream. Resolves true
+      // only after the worker downloaded, decoded and appended it. On any failure the
+      // exact error is reported and this resolves false, so callers fall back to web
+      // audio: a broken native path can no longer leave the stream silently muted.
       function nativePlay(url, volume) {
-        if (!nativeAudio) return false;
-        void nativeInvoke("audio_play", { url, volume: nativeLevel(volume) });
-        return true;
+        if (!nativeAudio) return Promise.resolve(false);
+        return nativeBridge
+          .invoke("audio_play", { url, volume: nativeLevel(volume) })
+          .then(() => true)
+          .catch((error) => {
+            reportError(`Audio nativo: ${String(error?.message ?? error)}`);
+            return false;
+          });
+      }
+      // Plays a URL through an HTMLAudio element (the web path). Returns a stop function.
+      function playWebSound(url, stepVolume, finish) {
+        const audio = new Audio(url);
+        audio.volume = level(stepVolume);
+        playingMedia.set(audio, stepVolume);
+        let timer = null;
+        const stop = () => {
+          if (timer) clearTimeout(timer);
+          playingMedia.delete(audio);
+          audio.pause();
+          audio.removeAttribute("src");
+          audio.load();
+        };
+        const done = () => {
+          stop();
+          finish();
+        };
+        timer = setTimeout(done, SOUND_CAP_MS);
+        audio.addEventListener("ended", done);
+        audio.addEventListener("error", () => {
+          reportError(`El navegador tampoco pudo reproducir ${url}`);
+          done();
+        });
+        audio.play().catch((err) => {
+          if (err?.name === "NotAllowedError") offerUnlock();
+          else if (err?.name !== "AbortError") reportError(err?.message ?? String(err));
+          done();
+        });
+        return stop;
       }
       function syncNativeVolume() {
         if (nativeAudio) void nativeInvoke("audio_set_volume", { volume: appAudio.volume });
@@ -269,6 +308,9 @@
           enabled: appAudio.enabled,
           playing: nowPlaying || (nativePlaying ? "Audio de la app" : null),
           queued: queue.length + (nativeStatus?.queued ?? 0),
+          // The exact native failure (device, download, decode), if any, so the
+          // dashboard can show why the app fell back to web audio.
+          error: nativeStatus?.lastError || null,
         });
       }
 
@@ -335,31 +377,22 @@
         });
       }
 
-      function playSound(step, finish) {
+      function playSound(step, finish, signal) {
         const url = safeUrl(step.url);
         if (!url) return finish();
-        if (nativePlay(url, step.volume)) {
-          // The native queue is FIFO and already holds the sound, so the action can move
-          // on. Skip/clear stop it through the audio_skip/audio_clear commands.
-          return finish();
+        if (!nativeAudio) {
+          return playWebSound(url, step.volume, finish);
         }
-        const audio = new Audio(url);
-        audio.volume = level(step.volume);
-        playingMedia.set(audio, step.volume);
-        const timer = setTimeout(finish, SOUND_CAP_MS);
-        audio.addEventListener("ended", finish);
-        audio.addEventListener("error", finish);
-        audio.play().catch((err) => {
-          if (err?.name === "NotAllowedError") offerUnlock();
-          else if (err?.name !== "AbortError") reportError(err?.message ?? String(err));
-          finish();
+        // The native queue is FIFO; we wait for the worker to actually queue the track
+        // so that any failure (bad URL, decode, missing device) comes back and we fall
+        // back to web audio instead of staying silent.
+        let stop = null;
+        void nativePlay(url, step.volume).then((ok) => {
+          if (ok) return finish();
+          if (!signal.aborted) stop = playWebSound(url, step.volume, finish);
         });
         return () => {
-          clearTimeout(timer);
-          playingMedia.delete(audio);
-          audio.pause();
-          audio.removeAttribute("src");
-          audio.load();
+          if (stop) stop();
         };
       }
 
@@ -438,7 +471,7 @@
 
       // Local Piper voices are synthesized by the server, so pitch doesn't apply.
       // They still respect rate and volume. Failures are reported and the action moves on.
-      function speakPiper(step, finish) {
+      function speakPiper(step, finish, signal) {
         const voice = step.voice.slice("piper:".length);
         if (!voice) return finish();
         const query = new URLSearchParams({
@@ -449,69 +482,82 @@
         const token = params.get("token");
         if (token) query.set("token", token);
         const url = `/api/tts/speak?${query}`;
-        if (nativePlay(url, step.volume)) return finish();
-        const audio = new Audio(url);
-        audio.volume = level(step.volume);
-        // Safety net: a stuck audio element must not block the action.
-        const timer = setTimeout(finish, Math.max(15000, step.text.length * 250));
-        audio.addEventListener("ended", finish);
-        audio.addEventListener("error", () => {
-          const src = audio.src;
-          void (async () => {
-            let message =
-              "Piper TTS could not play this voice. Check that the model is installed.";
-            try {
-              const response = await fetch(src, { cache: "no-store" });
-              if (!response.ok) {
-                const body = await response.text();
-                try {
-                  const parsed = JSON.parse(body);
-                  if (typeof parsed?.error === "string") message = `Piper TTS failed: ${parsed.error}`;
-                } catch {
-                  if (body.trim()) message = `Piper TTS failed (${response.status}): ${body.trim()}`;
+        const playWeb = () => {
+          const audio = new Audio(url);
+          audio.volume = level(step.volume);
+          // Safety net: a stuck audio element must not block the action.
+          const timer = setTimeout(finish, Math.max(15000, step.text.length * 250));
+          audio.addEventListener("ended", finish);
+          audio.addEventListener("error", () => {
+            const src = audio.src;
+            void (async () => {
+              let message =
+                "Piper TTS could not play this voice. Check that the model is installed.";
+              try {
+                const response = await fetch(src, { cache: "no-store" });
+                if (!response.ok) {
+                  const body = await response.text();
+                  try {
+                    const parsed = JSON.parse(body);
+                    if (typeof parsed?.error === "string") message = `Piper TTS failed: ${parsed.error}`;
+                  } catch {
+                    if (body.trim()) message = `Piper TTS failed (${response.status}): ${body.trim()}`;
+                  }
+                } else {
+                  void response.body?.cancel();
                 }
-              } else {
-                void response.body?.cancel();
+              } catch {
+                /* keep the generic message */
               }
-            } catch {
-              /* keep the generic message */
+              reportError(message);
+              warnOnce("piper", message);
+            })();
+            finish();
+          });
+          audio.play().catch((err) => {
+            if (err?.name === "NotAllowedError") {
+              offerUnlock();
+              reportError(
+                "El navegador bloqueó la reproducción automática del audio. Haz clic en el reproductor o inicia la app con --autoplay-policy=no-user-gesture-required.",
+              );
+            } else if (err?.name !== "AbortError") {
+              reportError(err?.message ?? String(err));
             }
-            reportError(message);
-            warnOnce("piper", message);
-          })();
-          finish();
-        });
-        audio.play().catch((err) => {
-          if (err?.name === "NotAllowedError") {
-            offerUnlock();
-            reportError(
-              "El navegador bloqueó la reproducción automática del audio. Haz clic en el reproductor o inicia la app con --autoplay-policy=no-user-gesture-required.",
-            );
-          } else if (err?.name !== "AbortError") {
-            reportError(err?.message ?? String(err));
-          }
-          finish();
+            finish();
+          });
+          return () => {
+            clearTimeout(timer);
+            audio.pause();
+            audio.removeAttribute("src");
+            audio.load();
+          };
+        };
+        if (!nativeAudio) return playWeb();
+        // Native first: the ack confirms the worker queued the Piper WAV on the WASAPI
+        // stream. If it failed, the exact error was reported and the web player takes
+        // over, so a broken native path never means silence.
+        let stop = null;
+        void nativePlay(url, step.volume).then((ok) => {
+          if (ok) return finish();
+          if (!signal?.aborted) stop = playWeb();
         });
         return () => {
-          clearTimeout(timer);
-          audio.pause();
-          audio.removeAttribute("src");
-          audio.load();
+          if (stop) stop();
         };
       }
 
       function speak(step, finish, signal) {
         if (typeof step.voice === "string" && step.voice.startsWith("piper:")) {
-          return speakPiper(step, finish);
+          return speakPiper(step, finish, signal);
         }
-        // System voices are synthesized by WebView2. In the desktop app that would put
-        // audio back on msedgewebview2.exe, so only Piper is played natively for now.
+        // System voices are synthesized by WebView2, so their audio lands on
+        // msedgewebview2.exe instead of the app's WASAPI session. Piper voices are the
+        // recommended choice in the desktop app, but system voices still play.
         if (nativeAudio) {
           warnOnce(
             "native-system-voice",
-            "tiklive actions: la app de escritorio solo reproduce voces Piper de forma nativa; elige una voz piper:… para esta regla.",
+            "tiklive actions: en la app de escritorio las voces del sistema suenan en msedgewebview2.exe; para captura por aplicación usa una voz piper:…",
           );
-          return finish();
         }
         const synth = window.speechSynthesis;
         if (!synth || typeof SpeechSynthesisUtterance === "undefined") {
@@ -690,10 +736,16 @@
         const src = typeof payload.url === "string" ? payload.url : "";
         if (!(src.startsWith("/") || /^https?:\/\//i.test(src))) return;
         if (!appAudio.enabled) return;
-        if (nativePlay(src, (Number(payload.volume) || 0) / 100)) return;
-        const audio = new Audio(src);
-        audio.volume = Math.min(1, Math.max(0, (Number(payload.volume) || 0) / 100));
-        audio.play().catch(() => {});
+        const volume = Math.min(1, Math.max(0, (Number(payload.volume) || 0) / 100));
+        const playWeb = () => {
+          const audio = new Audio(src);
+          audio.volume = volume;
+          audio.play().catch(() => {});
+        };
+        if (!nativeAudio) return playWeb();
+        void nativePlay(src, volume).then((ok) => {
+          if (!ok) playWeb();
+        });
       }
 
       // Real-time server-side queue controls (the TtsQueue emits the current item only).
