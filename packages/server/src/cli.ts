@@ -95,8 +95,16 @@ Clients connect to ws://HOST:PORT/ws. Use the username "demo" for fake events.${
     ...(process.env.TIKLIVE_WATCH?.split(",").filter(Boolean) ?? []),
   ].map(normalizeUsername);
 
+  // Port priority: --port > TIKLIVE_PORT > PORT > 8080
+  const port = Number(
+    values.port ??
+      process.env.TIKLIVE_PORT ??
+      process.env.PORT ??
+      8080,
+  );
+
   const options: ServerOptions = {
-    port: Number(values.port ?? process.env.PORT ?? 8080),
+    port,
     host,
     ...(token ? { token } : {}),
     // Binding beyond loopback means clients use other hostnames; the token is the guard then.
