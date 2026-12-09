@@ -10,7 +10,7 @@ TikLive es un monorepo Bun + TypeScript + Effect que conecta un servidor local a
 WebSocket público de TikTok LIVE, normaliza los eventos y los publica por REST y
 WebSocket para dashboards y overlays de OBS. La aplicación de escritorio
 (shell Tauri v2 en Rust, `apps/tauri-desktop`) arranca ese servidor como
-proceso *sidecar* y muestra el dashboard servido en
+proceso _sidecar_ y muestra el dashboard servido en
 `http://127.0.0.1:8090`.
 
 TikLive Multichat conserva ese motor y añade un segundo adaptador de solo lectura
@@ -41,15 +41,15 @@ Decisiones principales:
 
 ### 2.1 Estructura real comprobada
 
-| Ruta | Responsabilidad | Estado |
-| --- | --- | --- |
-| `packages/contracts` | Esquemas Effect de eventos, reglas, puntos y protocolo WS | Existe, estable |
-| `packages/core` | Conector TikTok: `TikTokWeb`, `LiveConnection`, decodificación protobuf | Existe, solo lectura |
-| `packages/server` | Sesiones, reglas, media, puntos, HTTP, WebSocket, bin CLI | Existe |
-| `packages/client` | Cliente JS sin dependencias, genera `dist/tiklive.js` | Existe |
-| `apps/desktop` | Electron + electron-builder + updater | Eliminado (2026-12); sustituido por `apps/tauri-desktop` |
-| `examples/overlays` | Dashboard, editor de reglas, overlays OBS | Existe, HTML/JS sin build |
-| `docs/` | Arquitectura, protocolo y guías | Existe |
+| Ruta                 | Responsabilidad                                                         | Estado                                                   |
+| -------------------- | ----------------------------------------------------------------------- | -------------------------------------------------------- |
+| `packages/contracts` | Esquemas Effect de eventos, reglas, puntos y protocolo WS               | Existe, estable                                          |
+| `packages/core`      | Conector TikTok: `TikTokWeb`, `LiveConnection`, decodificación protobuf | Existe, solo lectura                                     |
+| `packages/server`    | Sesiones, reglas, media, puntos, HTTP, WebSocket, bin CLI               | Existe                                                   |
+| `packages/client`    | Cliente JS sin dependencias, genera `dist/tiklive.js`                   | Existe                                                   |
+| `apps/desktop`       | Electron + electron-builder + updater                                   | Eliminado (2026-12); sustituido por `apps/tauri-desktop` |
+| `examples/overlays`  | Dashboard, editor de reglas, overlays OBS                               | Existe, HTML/JS sin build                                |
+| `docs/`              | Arquitectura, protocolo y guías                                         | Existe                                                   |
 
 ### 2.2 Funcionalidades reales
 
@@ -86,22 +86,23 @@ Decisiones principales:
 
 ### 2.4 Puntos de reutilización
 
-| Componente | Reutilización |
-| --- | --- |
-| `SessionManager`, `Session` | Sin cambios para TikTok; se suscribe el hub multichat |
-| `RulesStore`, `MediaStore`, `PointsStore` | Se conservan; se añaden lecturas agregadas |
-| `RuleEngine` | Se conserva para reglas TikTok existentes |
-| `http.ts` | Se añaden rutas; no se cambian las existentes |
-| `PiperTts` | Servicio nuevo de TTS local; no sustituye a las voces del sistema |
-| `main.ts` | (Electron, retirado) equivalente actual: `server.rs` lanza el sidecar |
-| `electron-builder.yml` | (Electron, retirado) sustituido por `src-tauri/tauri.conf.json` + `scripts/stage-tauri-binaries.ts` |
-| Overlays | Sin cambios; siguen funcionando |
+| Componente                                | Reutilización                                                                                       |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `SessionManager`, `Session`               | Sin cambios para TikTok; se suscribe el hub multichat                                               |
+| `RulesStore`, `MediaStore`, `PointsStore` | Se conservan; se añaden lecturas agregadas                                                          |
+| `RuleEngine`                              | Se conserva para reglas TikTok existentes                                                           |
+| `http.ts`                                 | Se añaden rutas; no se cambian las existentes                                                       |
+| `PiperTts`                                | Servicio nuevo de TTS local; no sustituye a las voces del sistema                                   |
+| `main.ts`                                 | (Electron, retirado) equivalente actual: `server.rs` lanza el sidecar                               |
+| `electron-builder.yml`                    | (Electron, retirado) sustituido por `src-tauri/tauri.conf.json` + `scripts/stage-tauri-binaries.ts` |
+| Overlays                                  | Sin cambios; siguen funcionando                                                                     |
 
 ### 2.5 Arranque y empaquetado originales
 
 > Registro histórico del shell Electron, eliminado en diciembre de 2026. El
 > arranque actual es Tauri: `bun run tauri:dev` (dev) y `bun run tauri:sidecars`
-> + `bun run tauri:build` (instaladores NSIS/MSI en `src-tauri/target/release/bundle/`).
+>
+> - `bun run tauri:build` (instaladores NSIS/MSI en `src-tauri/target/release/bundle/`).
 
 - Desarrollo: `bun run desktop:dev` compila el cliente y lanza Electron.
 - Servidor: `NodeServer.layer` en `apps/desktop/src/main.ts`, puerto 8080.
@@ -116,17 +117,17 @@ Decisiones principales:
 
 ### 2.6 Riesgos detectados
 
-| Riesgo | Impacto | Mitigación |
-| --- | --- | --- |
-| Twitch exige Client ID y autorización del usuario | No se puede probar OAuth real sin credenciales | Flujo Device Code, cliente público, pruebas con HTTP/WS simulados |
-| EventSub puede reconectar o revocar suscripciones | Pérdida de mensajes | Reanudación, re-suscripción y deduplicación |
-| Tokens en disco | Robo de credenciales | SecretStorage del servidor (memoria por defecto); nunca se envían a la UI |
-| TikTok no permite escribir chat | Función incompleta si se promete | No mostrar envío TikTok; documentar |
-| Reglas TikTok acopladas a `LiveEvent` | Duplicar acciones al añadir Twitch | Motor unificado solo para eventos Twitch en esta versión; reglas TikTok intactas |
-| Eventos de alta frecuencia | UI lenta | Buffer acotado, batching, historial limitado |
-| CSP estricta | Fallo al cargar avatares/emotes | Ampliar solo los orígenes necesarios |
-| Icono/instalador sin firma | SmartScreen | Documentar firma opcional; no bloquear el instalador |
-| Almacén de secretos no disponible | No se pueden persistir tokens | Fallar cerrado y pedir reautenticación |
+| Riesgo                                            | Impacto                                        | Mitigación                                                                       |
+| ------------------------------------------------- | ---------------------------------------------- | -------------------------------------------------------------------------------- |
+| Twitch exige Client ID y autorización del usuario | No se puede probar OAuth real sin credenciales | Flujo Device Code, cliente público, pruebas con HTTP/WS simulados                |
+| EventSub puede reconectar o revocar suscripciones | Pérdida de mensajes                            | Reanudación, re-suscripción y deduplicación                                      |
+| Tokens en disco                                   | Robo de credenciales                           | SecretStorage del servidor (memoria por defecto); nunca se envían a la UI        |
+| TikTok no permite escribir chat                   | Función incompleta si se promete               | No mostrar envío TikTok; documentar                                              |
+| Reglas TikTok acopladas a `LiveEvent`             | Duplicar acciones al añadir Twitch             | Motor unificado solo para eventos Twitch en esta versión; reglas TikTok intactas |
+| Eventos de alta frecuencia                        | UI lenta                                       | Buffer acotado, batching, historial limitado                                     |
+| CSP estricta                                      | Fallo al cargar avatares/emotes                | Ampliar solo los orígenes necesarios                                             |
+| Icono/instalador sin firma                        | SmartScreen                                    | Documentar firma opcional; no bloquear el instalador                             |
+| Almacén de secretos no disponible                 | No se pueden persistir tokens                  | Fallar cerrado y pedir reautenticación                                           |
 
 ## 3. Arquitectura propuesta
 
@@ -228,13 +229,13 @@ Los contratos nuevos viven en `packages/contracts/src/multichat.ts`.
 type Platform = "tiktok" | "twitch";
 
 interface UnifiedEvent {
-  id: string;                 // `${platform}:${sourceId}`
+  id: string; // `${platform}:${sourceId}`
   platform: Platform;
   type: UnifiedEventType;
-  timestamp: number;          // unix ms
+  timestamp: number; // unix ms
   user?: UnifiedUser;
   message?: { text: string; fragments: MessageFragment[] };
-  source: unknown;            // evento original, sin pérdida
+  source: unknown; // evento original, sin pérdida
   metadata: Record<string, unknown>;
 }
 ```
@@ -331,16 +332,16 @@ La integración original de overlays con `window.obsstudio` no se toca.
 
 ### 3.8 Persistencia
 
-| Dato | Ubicación | Protección |
-| --- | --- | --- |
-| Reglas TikTok | `userData/rules.json` | Archivo normal, ya existente |
-| Medios | `userData/media/` | Archivo normal |
-| Puntos | `userData/points/` | Archivo normal |
-| Config multichat | `userData/multichat/settings.json` | Archivo normal |
-| Reglas unificadas | `userData/multichat/rules.json` | Archivo normal |
-| Tokens Twitch | No se escriben a disco | `SecretStorage` del servidor (memoria por defecto) |
-| Config OBS | `userData/multichat/obs.json` | Archivo normal; contraseña solo en memoria |
-| Voces Piper del usuario | `userData/voices/` | Archivo normal; `.onnx` + `.onnx.json` |
+| Dato                    | Ubicación                          | Protección                                         |
+| ----------------------- | ---------------------------------- | -------------------------------------------------- |
+| Reglas TikTok           | `userData/rules.json`              | Archivo normal, ya existente                       |
+| Medios                  | `userData/media/`                  | Archivo normal                                     |
+| Puntos                  | `userData/points/`                 | Archivo normal                                     |
+| Config multichat        | `userData/multichat/settings.json` | Archivo normal                                     |
+| Reglas unificadas       | `userData/multichat/rules.json`    | Archivo normal                                     |
+| Tokens Twitch           | No se escriben a disco             | `SecretStorage` del servidor (memoria por defecto) |
+| Config OBS              | `userData/multichat/obs.json`      | Archivo normal; contraseña solo en memoria         |
+| Voces Piper del usuario | `userData/voices/`                 | Archivo normal; `.onnx` + `.onnx.json`             |
 
 Migraciones: cada archivo lleva `schemaVersion`; si falta, se interpreta como 1.
 Una versión desconocida se conserva y se devuelve error, nunca se sobrescribe.

@@ -37,8 +37,7 @@ const JS_TOKEN = "//__TIKLIVE_JS__";
 const STYLE_RE = /(<style\b[^>]*>)([\s\S]*?)(<\/style\s*>)/i;
 const MODULE_SCRIPT_RE = /(<script\b[^>]*\stype\s*=\s*["']module["'][^>]*>)([\s\S]*?)(<\/script\s*>)/i;
 
-const readText = (path: string) =>
-  readFile(path, "utf8").catch(() => undefined);
+const readText = (path: string) => readFile(path, "utf8").catch(() => undefined);
 
 /** Replaces a block's inner content with its injection marker. */
 const replaceInner = (source: string, match: RegExpExecArray, token: string) =>

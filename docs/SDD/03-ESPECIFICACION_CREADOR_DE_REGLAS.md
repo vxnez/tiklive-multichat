@@ -9,7 +9,8 @@
 La vista `alertas` (`data-panel="alertas"`) se organiza en dos columnas (`.grid.grid-2.wide-left`):
 
 ### 1.1 Columna izquierda: lista y plantillas
-- **Cabecera:** título *Reglas unificadas* y botón `#rule-new` (*Nueva regla*).
+
+- **Cabecera:** título _Reglas unificadas_ y botón `#rule-new` (_Nueva regla_).
 - **Nota de alcance:** explica que el catálogo decide las condiciones por plataforma, que «Ambas» solo admite eventos compartidos y que las reglas clásicas de TikTok continúan en su editor independiente (`/actions.html`).
 - **Barra de plantillas (`#rule-templates`):** 4 botones rápidos (`tts-chat`, `follow`, `gift`, `bits`), habilitados o deshabilitados dinámicamente según la plataforma seleccionada en `#rule-platform`:
   - `Leer chat con TTS` (`chat`, `shared`) → `{nickname} dice: {message}`
@@ -22,6 +23,7 @@ La vista `alertas` (`data-panel="alertas"`) se organiza en dos columnas (`.grid.
   - Acciones explícitas: `Probar`, `Editar` y `Eliminar` (con confirmación).
 
 ### 1.2 Columna derecha: editor, historial y eventos especiales
+
 - **Formulario (`#rule-form`):**
   - `#rule-name`: nombre obligatorio (máx. 100 caracteres).
   - `#rule-platform` (`Twitch`, `TikTok`, `Ambas`) y `#rule-type` (poblado dinámicamente desde `/api/multichat/event-catalog`).
@@ -30,11 +32,11 @@ La vista `alertas` (`data-panel="alertas"`) se organiza en dos columnas (`.grid.
   - `#rule-event-help`: descripción del evento y limitaciones reales del catálogo.
   - `#rule-cooldown` y `#rule-user-cooldown`: enfriamiento global y por usuario en segundos.
   - `#rule-step-kind` y `#rule-step-value`: selector de acción (`sound`, `speak`, `media`, `obsScene`, `webhook`) y campo de valor.
-  - `#rule-speak-options` (visible solo cuando `kind === "speak"`): selector `#rule-voice` (poblado con `speechSynthesis.getVoices()` indicando idioma y si es local o en línea), `#rule-rate` (0.5–2), `#rule-pitch` (0–2), `#rule-volume` (0–1) y botón `#rule-preview` (*Escuchar prueba*) con `#rule-preview-status`.
+  - `#rule-speak-options` (visible solo cuando `kind === "speak"`): selector `#rule-voice` (poblado con `speechSynthesis.getVoices()` indicando idioma y si es local o en línea), `#rule-rate` (0.5–2), `#rule-pitch` (0–2), `#rule-volume` (0–1) y botón `#rule-preview` (_Escuchar prueba_) con `#rule-preview-status`.
   - `#rule-value-help`: lista de variables disponibles (`{nickname}`, `{username}`, `{message}`, `{comment}`, `{giftName}`, `{count}`, `{coins}`, `{bits}`, `{viewers}`, `{tier}`, `{months}`, `{likes}`).
   - Botón submit (`Guardar regla`), `#rule-test-result` (`aria-live="polite"`) y `.save-state` inline (`saving`, `saved`, `error`).
 - **Historial de ejecuciones (`#rule-history`):** hasta 50 ejecuciones recientes (en memoria de sesión UI), mostrando hora, nombre de regla, badge `PRUEBA` si vino de simulación y tipos de pasos ejecutados, con botón `#rule-history-clear`.
-- **Eventos especiales (`#alert-feed`):** últimos 10 eventos no-chat, más accesos directos a `/actions.html` (*Editor clásico de alertas*) y `/media.html` (*Biblioteca de medios*).
+- **Eventos especiales (`#alert-feed`):** últimos 10 eventos no-chat, más accesos directos a `/actions.html` (_Editor clásico de alertas_) y `/media.html` (_Biblioteca de medios_).
 
 ---
 
@@ -47,7 +49,7 @@ Al cargar la app, `loadEventCatalog()` consulta `GET /api/multichat/event-catalo
    - Si es `"tiktok"` o `"twitch"`, se muestran eventos con `compatibility === "shared"`, `compatibility === "both-specific"` (con sufijo `· específico por plataforma`) o `compatibility === platform`.
 2. **Construcción de condiciones (`renderRuleConditions`):**
    - Limpia `#rule-conditions` y guarda `dataset.eventId = event.id`.
-   - Si `event.parameters` está vacío (`chatDelete`, `moderation`, `streamEnd`), muestra el aviso *"Este evento no admite condiciones adicionales. Se ejecutará cada vez que ocurra."*
+   - Si `event.parameters` está vacío (`chatDelete`, `moderation`, `streamEnd`), muestra el aviso _"Este evento no admite condiciones adicionales. Se ejecutará cada vez que ocurra."_
    - Para cada parámetro en `event.parameters`, toma la definición de `EVENT_CATALOG_PARAMETERS[id]` y la sobreescribe con `EVENT_CATALOG_AMOUNT_LABELS[event.id]` cuando corresponde (`minAmount`, `maxAmount`, `minCount`, `maxCount`), asegurando unidades reales (por ejemplo, `diamantes de TikTok` y `unidades` en `gift`; `bits` en `bits`; `espectadores` en `raid`/`viewers`; `meses` en `subscribe`/`resubscribe`).
    - Al cambiar `#rule-platform`, `syncRuleFields(values)` intenta conservar los valores de condiciones compatibles; al cambiar `#rule-type`, `renderRuleConditions({})` reinicia las condiciones al nuevo evento.
 3. **Acciones permitidas (`renderRuleActions` y `syncRuleActionFields`):**
@@ -59,7 +61,9 @@ Al cargar la app, `loadEventCatalog()` consulta `GET /api/multichat/event-catalo
 ## 3. Validación (cliente y servidor)
 
 ### 3.1 Validación en el cliente (`multichat.js`)
+
 Antes de enviar `PUT /api/multichat/rules`:
+
 - El evento seleccionado debe existir en el catálogo y ser compatible con `#rule-platform` (`platformAllows`).
 - `name`: no vacío, máx. 100 caracteres.
 - Condiciones numéricas (`readRuleConditions`): deben ser números finitos `>= 0`, respetando `min` y `max` declarados en el parámetro (p. ej. `0..500` para longitud, `0..100` para palabras).
@@ -70,6 +74,7 @@ Antes de enviar `PUT /api/multichat/rules`:
   - Para `speak`: longitud máxima de `300` caracteres (`Text(300)` en `SpeakStep`); `rate` se acota a `[0.5, 2]`, `pitch` a `[0, 2]` y `volume` a `[0, 1]`.
 
 ### 3.2 Validación y concurrencia en el servidor (`http.ts` y `store.ts`)
+
 - Payload límite de `1 MiB` (`1024 * 1024`) en `PUT /api/multichat/rules`.
 - Decodificación estricta con `Schema.decodeUnknownExit(SaveUnifiedRulesRequest)`:
   - `rules` máx. 200 reglas; cada `id` cumple `/^[A-Za-z0-9_-]{1,64}$/`; `steps` máx. 10 pasos por regla.

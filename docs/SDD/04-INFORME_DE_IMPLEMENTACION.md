@@ -9,6 +9,7 @@
 ## 1. Resumen de cambios implementados
 
 ### 1.1 Contratos (`packages/contracts`)
+
 - `packages/contracts/src/multichat.ts`:
   - Catálogo centralizado `EVENT_CATALOG` (16 eventos), `EVENT_CATALOG_PARAMETERS` (13 parámetros) y `EVENT_CATALOG_AMOUNT_LABELS` (unidades y etiquetas por tipo de evento).
   - `UnifiedRuleTrigger` ampliado con `minLength`, `maxLength`, `minWords`, `maxWords`, `minAmount`, `maxAmount`, `minCount`, `maxCount`, `tier`, `giftName`, `username` y `moderatorsOnly`.
@@ -20,6 +21,7 @@
   - Reexporta `./multichat.ts` como parte del paquete `@tiklive/contracts`.
 
 ### 1.2 Servidor, almacenamiento y migración (`packages/server`)
+
 - `packages/server/src/http.ts`:
   - Expone `GET /api/multichat/event-catalog`, `POST /api/multichat/simulate` y toda la superficie `/api/multichat/*` + `WS /ws/multichat`.
   - En `POST /api/multichat/obs/scenes` devuelve `{ ok: true, status: service.status }` para sincronización inmediata de la UI.
@@ -32,6 +34,7 @@
   - Integración de `MultichatService` sobre `SessionManager` mediante `Layer.provideMerge` y exportaciones públicas de servidor.
 
 ### 1.3 Interfaz, overlay de acciones y escritorio (`examples/overlays`, `apps/desktop`)
+
 - `examples/overlays/multichat.html`, `examples/overlays/app/multichat.js`, `examples/overlays/app/multichat.css`:
   - Creador de reglas dinámico guiado por `/api/multichat/event-catalog`, avisos de compatibilidad por plataforma, ayudas y unidades por evento, 4 plantillas instalables, botón **Probar** por regla, historial de ejecuciones, selector y vista previa de voz TTS (`voice`, `rate`, `pitch`, `volume`), simulador local con banner **MODO DE PRUEBA**, feedback inline de formularios (`.save-state`), sincronización de escenas OBS y paginación/búsqueda del ranking de puntos.
 - `examples/overlays/overlays/actions.html`:
@@ -45,16 +48,16 @@
 
 Todas las verificaciones siguientes se ejecutaron después de los cambios finales del código:
 
-| Verificación | Comando | Resultado observado |
-|---|---|---|
-| Typecheck del monorepo (5 workspaces) | `bun run typecheck` | Exit `0` (`@tiklive/contracts`, `@tiklive/client`, `@tiklive/core`, `tiklive`, `@tiklive/desktop`) |
-| Suite completa en Bun | `bun run test` | `29` archivos aprobados, `1` omitido (`30` total); `562` tests aprobados, `3` omitidos (`565` total) |
-| Suite completa en Node | `bun run test:node` | `29` archivos aprobados, `1` omitido (`30` total); `564` tests aprobados, `1` omitido (`565` total) |
-| Pruebas HTTP/WS Multichat | `bun --bun vp test run packages/server/src/multichat/MultichatHttp.test.ts` | `11/11` tests aprobados (status/settings, reglas y concurrencia 409, catálogo de 16 eventos, migración de reglas heredadas, simulador aislado, filtros TikTok/shared y WebSocket `/ws/multichat` con/sin token) |
-| Linter del repositorio | `bun run lint` (`vp lint`) | `0` errores, `8` advertencias en 114 archivos |
-| Sintaxis JS de la UI | `node --check examples/overlays/app/multichat.js` | Exit `0` |
-| Empaquetado Windows NSIS | `bun run --filter @tiklive/desktop dist:win` | Exit `0` (`TikLive-Multichat-1.0.0-win-x64.exe` y `win-unpacked/TikLive Multichat.exe` regenerados) |
-| Prueba E2E sobre binario empaquetado | Ejecución directa de `apps/desktop/release/win-unpacked/TikLive Multichat.exe` | Arranque limpio, HTTP/WS `/api/health`, `/multichat.html`, `/app/multichat.js`, `/app/multichat.css`, `/tiklive.js`, `/overlays/actions.html`, `/api/multichat/status`, `/api/multichat/event-catalog`, `/api/multichat/simulate`, validación 400 y `/ws/multichat` en verde; cierre sin procesos huérfanos |
+| Verificación                          | Comando                                                                        | Resultado observado                                                                                                                                                                                                                                                                                         |
+| ------------------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Typecheck del monorepo (5 workspaces) | `bun run typecheck`                                                            | Exit `0` (`@tiklive/contracts`, `@tiklive/client`, `@tiklive/core`, `tiklive`, `@tiklive/desktop`)                                                                                                                                                                                                          |
+| Suite completa en Bun                 | `bun run test`                                                                 | `29` archivos aprobados, `1` omitido (`30` total); `562` tests aprobados, `3` omitidos (`565` total)                                                                                                                                                                                                        |
+| Suite completa en Node                | `bun run test:node`                                                            | `29` archivos aprobados, `1` omitido (`30` total); `564` tests aprobados, `1` omitido (`565` total)                                                                                                                                                                                                         |
+| Pruebas HTTP/WS Multichat             | `bun --bun vp test run packages/server/src/multichat/MultichatHttp.test.ts`    | `11/11` tests aprobados (status/settings, reglas y concurrencia 409, catálogo de 16 eventos, migración de reglas heredadas, simulador aislado, filtros TikTok/shared y WebSocket `/ws/multichat` con/sin token)                                                                                             |
+| Linter del repositorio                | `bun run lint` (`vp lint`)                                                     | `0` errores, `8` advertencias en 114 archivos                                                                                                                                                                                                                                                               |
+| Sintaxis JS de la UI                  | `node --check examples/overlays/app/multichat.js`                              | Exit `0`                                                                                                                                                                                                                                                                                                    |
+| Empaquetado Windows NSIS              | `bun run --filter @tiklive/desktop dist:win`                                   | Exit `0` (`TikLive-Multichat-1.0.0-win-x64.exe` y `win-unpacked/TikLive Multichat.exe` regenerados)                                                                                                                                                                                                         |
+| Prueba E2E sobre binario empaquetado  | Ejecución directa de `apps/desktop/release/win-unpacked/TikLive Multichat.exe` | Arranque limpio, HTTP/WS `/api/health`, `/multichat.html`, `/app/multichat.js`, `/app/multichat.css`, `/tiklive.js`, `/overlays/actions.html`, `/api/multichat/status`, `/api/multichat/event-catalog`, `/api/multichat/simulate`, validación 400 y `/ws/multichat` en verde; cierre sin procesos huérfanos |
 
 ---
 
@@ -62,22 +65,26 @@ Todas las verificaciones siguientes se ejecutaron después de los cambios finale
 
 Las capturas siguientes se obtuvieron ejecutando el servidor local (`127.0.0.1:8080`) con la interfaz real en `multichat.html` y están almacenadas en `docs/SDD/screenshots/`:
 
-### 3.1 Panel principal (*Inicio*)
+### 3.1 Panel principal (_Inicio_)
+
 Muestra las tarjetas de estado independientes (TikTok LIVE, Twitch, OBS Studio), los contadores separados por plataforma, mensajes recientes, actividad e incidencias contextuales.
 
 ![Panel principal Inicio](screenshots/01-dashboard.png)
 
-### 3.2 Regla exclusiva de TikTok (*Regalo de TikTok*)
-Al seleccionar `TikTok` y `Regalo de TikTok`, el formulario muestra el aviso *"Evento exclusivo de TikTok"* y despliega los campos con unidades reales (`Nombre del regalo`, `Cantidad mínima/máxima de regalos (unidades)`, `Valor acumulado mínimo/máximo del regalo (diamantes de TikTok)`, `Usuario específico`).
+### 3.2 Regla exclusiva de TikTok (_Regalo de TikTok_)
+
+Al seleccionar `TikTok` y `Regalo de TikTok`, el formulario muestra el aviso _"Evento exclusivo de TikTok"_ y despliega los campos con unidades reales (`Nombre del regalo`, `Cantidad mínima/máxima de regalos (unidades)`, `Valor acumulado mínimo/máximo del regalo (diamantes de TikTok)`, `Usuario específico`).
 
 ![Creador de reglas: Regalo de TikTok](screenshots/02-alertas-tiktok-gift.png)
 
-### 3.3 Plataforma *Ambas* con eventos compartidos
-Al seleccionar `Ambas`, el selector de eventos se limita a eventos `shared` (`Mensaje de chat`), muestra el aviso *"Evento compartido: la regla se ejecutará con TikTok y Twitch usando las mismas condiciones"*, deshabilita las plantillas incompatibles (`Alerta de regalo`, `Agradecer bits`) y muestra los filtros de texto (`Palabra o frase clave`, longitud en caracteres, palabras y `Solo moderadores`).
+### 3.3 Plataforma _Ambas_ con eventos compartidos
+
+Al seleccionar `Ambas`, el selector de eventos se limita a eventos `shared` (`Mensaje de chat`), muestra el aviso _"Evento compartido: la regla se ejecutará con TikTok y Twitch usando las mismas condiciones"_, deshabilita las plantillas incompatibles (`Alerta de regalo`, `Agradecer bits`) y muestra los filtros de texto (`Palabra o frase clave`, longitud en caracteres, palabras y `Solo moderadores`).
 
 ![Creador de reglas: Plataforma Ambas](screenshots/03-alertas-ambas.png)
 
 ### 3.4 Prueba individual de regla e historial aislado
+
 Al pulsar **Probar** en `Alerta de regalo de prueba`, la UI muestra el resultado verde en `#rule-test-result`, registra la ejecución en **Historial de ejecuciones** con badge `PRUEBA` y añade el evento simulado en **Eventos especiales** sin contaminar contadores ni historial real del servidor.
 
 ![Prueba de regla ejecutada](screenshots/04-regla-probada.png)

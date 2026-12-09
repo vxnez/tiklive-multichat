@@ -519,7 +519,8 @@ export const makeStore = (persistence: Persistence, batched: boolean) =>
             const key = viewerKey(platform, userId);
             const viewer = board.viewers.get(key);
             if (!viewer) return { _tag: "unknown-user" } satisfies DebitResult;
-            if (viewer.points < amount) return { _tag: "insufficient", balance: viewer.points } satisfies DebitResult;
+            if (viewer.points < amount)
+              return { _tag: "insufficient", balance: viewer.points } satisfies DebitResult;
             const next = cloneBoard(board);
             const debited = next.viewers.get(key)!;
             debited.points -= amount;

@@ -38,7 +38,10 @@ describe("Twitch OAuth device flow", () => {
         interval: 5,
       }),
     );
-    const result = await startDeviceAuthorization("client-1", fetchImpl, ["user:read:chat", "user:write:chat"]);
+    const result = await startDeviceAuthorization("client-1", fetchImpl, [
+      "user:read:chat",
+      "user:write:chat",
+    ]);
     expect(result.userCode).toBe("ABCD-1234");
     expect(result.interval).toBe(5);
     const body = String(calls[0]?.init?.body);
@@ -140,7 +143,9 @@ describe("Twitch Helix helpers", () => {
       "channel.chat.message",
       "1",
       { broadcaster_user_id: "1", user_id: "2" },
-      fetchQueue(json({ data: [{ id: "sub-1", type: "channel.chat.message", version: "1", status: "enabled" }] })),
+      fetchQueue(
+        json({ data: [{ id: "sub-1", type: "channel.chat.message", version: "1", status: "enabled" }] }),
+      ),
     );
     expect(subscription).toEqual({
       id: "sub-1",

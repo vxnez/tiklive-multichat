@@ -106,29 +106,35 @@
 
   const PLATFORM_LABEL = { tiktok: "TikTok", twitch: "Twitch", kick: "Kick", youtube: "YouTube" };
 
-// ---- Catálogo centralizado de iconos de plataforma (SVG oficial, ver sprite en multichat.html) ----
-const SVG_NS_LOCAL = "http://www.w3.org/2000/svg";
-const PLATFORM_SYMBOL = { tiktok: "#icon-tiktok", twitch: "#icon-twitch", kick: "#icon-kick", youtube: "#icon-youtube", obs: "#icon-obs" };
-function platformIconEl(platform, size = 11) {
-  const ref = PLATFORM_SYMBOL[platform];
-  if (!ref) return null;
-  const svg = document.createElementNS(SVG_NS_LOCAL, "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("width", String(size));
-  svg.setAttribute("height", String(size));
-  svg.setAttribute("aria-hidden", "true");
-  const use = document.createElementNS(SVG_NS_LOCAL, "use");
-  use.setAttribute("href", ref);
-  svg.appendChild(use);
-  return svg;
-}
-function platformTagEl(platform, label) {
-  const tag = el("span", `platform-tag ${platform}`);
-  const icon = platformIconEl(platform);
-  if (icon) tag.appendChild(icon);
-  tag.appendChild(document.createTextNode(label || PLATFORM_LABEL[platform] || platform));
-  return tag;
-}
+  // ---- Catálogo centralizado de iconos de plataforma (SVG oficial, ver sprite en multichat.html) ----
+  const SVG_NS_LOCAL = "http://www.w3.org/2000/svg";
+  const PLATFORM_SYMBOL = {
+    tiktok: "#icon-tiktok",
+    twitch: "#icon-twitch",
+    kick: "#icon-kick",
+    youtube: "#icon-youtube",
+    obs: "#icon-obs",
+  };
+  function platformIconEl(platform, size = 11) {
+    const ref = PLATFORM_SYMBOL[platform];
+    if (!ref) return null;
+    const svg = document.createElementNS(SVG_NS_LOCAL, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("width", String(size));
+    svg.setAttribute("height", String(size));
+    svg.setAttribute("aria-hidden", "true");
+    const use = document.createElementNS(SVG_NS_LOCAL, "use");
+    use.setAttribute("href", ref);
+    svg.appendChild(use);
+    return svg;
+  }
+  function platformTagEl(platform, label) {
+    const tag = el("span", `platform-tag ${platform}`);
+    const icon = platformIconEl(platform);
+    if (icon) tag.appendChild(icon);
+    tag.appendChild(document.createTextNode(label || PLATFORM_LABEL[platform] || platform));
+    return tag;
+  }
 
   const STATE_LABEL = {
     disconnected: "Desconectado",
@@ -199,10 +205,7 @@ function platformTagEl(platform, label) {
 
   function effectiveState(platform, status) {
     if (!status) return "disconnected";
-    const enabled =
-      platform === "obs"
-        ? state.settings?.obs?.enabled
-        : state.settings?.[platform]?.enabled;
+    const enabled = platform === "obs" ? state.settings?.obs?.enabled : state.settings?.[platform]?.enabled;
     if (enabled === false) return "disabled";
     return platformState(status);
   }
@@ -285,7 +288,9 @@ function platformTagEl(platform, label) {
       "tiktok",
       values.tiktok,
       tiktokNote,
-      tiktok.channel || tiktok.account?.displayName || (values.tiktok === "disabled" ? "Desactivado" : "Sin canal"),
+      tiktok.channel ||
+        tiktok.account?.displayName ||
+        (values.tiktok === "disabled" ? "Desactivado" : "Sin canal"),
     );
 
     const twitchNote =
@@ -302,7 +307,9 @@ function platformTagEl(platform, label) {
       "twitch",
       values.twitch,
       twitchNote,
-      twitch.channel || twitch.account?.displayName || (values.twitch === "disabled" ? "Desactivado" : "Sin canal"),
+      twitch.channel ||
+        twitch.account?.displayName ||
+        (values.twitch === "disabled" ? "Desactivado" : "Sin canal"),
     );
 
     const kickNote =
@@ -345,7 +352,12 @@ function platformTagEl(platform, label) {
           : values.obs === "connected"
             ? `WebSocket conectado${obs.currentScene ? ` · escena actual: ${obs.currentScene}` : ""}.`
             : "Control por WebSocket v5. Los overlays siguen usando el navegador de OBS.";
-    card("obs", values.obs, obsNote, obs.currentScene || obs.url || (values.obs === "disabled" ? "Desactivado" : "Sin escena"));
+    card(
+      "obs",
+      values.obs,
+      obsNote,
+      obs.currentScene || obs.url || (values.obs === "disabled" ? "Desactivado" : "Sin escena"),
+    );
 
     $("obs-state-badge").textContent = STATE_LABEL[values.obs] || values.obs;
     $("obs-state-badge").dataset.state = values.obs;
@@ -369,13 +381,19 @@ function platformTagEl(platform, label) {
       if (values.obs === "connected") {
         renderScenes(obs.scenes || [], obs.currentScene);
         syncObsSceneList();
-      }
-      else renderScenes([], undefined);
+      } else renderScenes([], undefined);
     }
   }
 
   function renderActionButtons(values) {
-    const busyStates = new Set(["disabled", "connected", "connecting", "authenticating", "initializing", "reconnecting"]);
+    const busyStates = new Set([
+      "disabled",
+      "connected",
+      "connecting",
+      "authenticating",
+      "initializing",
+      "reconnecting",
+    ]);
     for (const platform of ["tiktok", "twitch", "kick", "youtube", "obs"]) {
       const value = values[platform];
       const connectDisabled = busyStates.has(value);
@@ -403,13 +421,15 @@ function platformTagEl(platform, label) {
       for (const warning of status.warnings || []) issues.push({ text: warning, error: false });
     }
     const obs = state.status?.obs || {};
-    if (effectiveState("obs", obs) !== "disabled" && obs.error) issues.push({ text: `OBS: ${obs.error}`, error: true });
+    if (effectiveState("obs", obs) !== "disabled" && obs.error)
+      issues.push({ text: `OBS: ${obs.error}`, error: true });
     $("home-issues-count").textContent = String(issues.length);
     if (issues.length === 0) {
       list.appendChild(el("p", "empty", "Todo en orden."));
       return;
     }
-    for (const issue of issues.slice(0, 8)) list.appendChild(el("div", `issue${issue.error ? " error" : ""}`, issue.text));
+    for (const issue of issues.slice(0, 8))
+      list.appendChild(el("div", `issue${issue.error ? " error" : ""}`, issue.text));
   }
 
   function renderConnections() {
@@ -424,7 +444,13 @@ function platformTagEl(platform, label) {
       [
         "obs",
         "OBS Studio",
-        { state: status.obs?.state, url: status.obs?.url, currentScene: status.obs?.currentScene, warnings: [], scopes: [] },
+        {
+          state: status.obs?.state,
+          url: status.obs?.url,
+          currentScene: status.obs?.currentScene,
+          warnings: [],
+          scopes: [],
+        },
       ],
     ];
     for (const [key, name, platform] of rows) {
@@ -448,7 +474,9 @@ function platformTagEl(platform, label) {
 
   function updateServerBadge() {
     $("server-dot").classList.toggle("is-live", state.serverOnline);
-    $("server-label").textContent = state.serverOnline ? "Servidor local activo" : "Servidor local sin conexión";
+    $("server-label").textContent = state.serverOnline
+      ? "Servidor local activo"
+      : "Servidor local sin conexión";
     $("server-version").textContent = state.serverVersion ? `v${state.serverVersion}` : location.host;
   }
 
@@ -461,7 +489,8 @@ function platformTagEl(platform, label) {
     const tiktokOption = $("compose-target").querySelector('option[value="tiktok"]');
     if (tiktokOption) {
       tiktokOption.disabled = true;
-      tiktokOption.textContent = tiktok && tiktok.state === "connected" ? "TikTok (solo lectura)" : "TikTok (no conectado)";
+      tiktokOption.textContent =
+        tiktok && tiktok.state === "connected" ? "TikTok (solo lectura)" : "TikTok (no conectado)";
     }
     const note = $("compose-note");
     if (state.status?.twitch?.state === "connected") {
@@ -492,7 +521,10 @@ function platformTagEl(platform, label) {
         $("compose-text").value = "";
         toast("Mensaje enviado a Twitch.", "ok");
       } else {
-        toast(`Twitch no aceptó el mensaje: ${result?.dropped || result?.error || "motivo desconocido"}`, "error");
+        toast(
+          `Twitch no aceptó el mensaje: ${result?.dropped || result?.error || "motivo desconocido"}`,
+          "error",
+        );
       }
     } catch (error) {
       toast(error.message, "error");
@@ -516,7 +548,10 @@ function platformTagEl(platform, label) {
   }
 
   function eventText(event) {
-    const user = event.user?.displayName || event.user?.username || (state.settings?.alertLanguage === "en" ? "Someone" : "Alguien");
+    const user =
+      event.user?.displayName ||
+      event.user?.username ||
+      (state.settings?.alertLanguage === "en" ? "Someone" : "Alguien");
     const en = state.settings?.alertLanguage === "en";
     switch (event.type) {
       case "gift":
@@ -542,13 +577,25 @@ function platformTagEl(platform, label) {
           sub: event.message || "",
         };
       case "follow":
-        return { icon: "＋", title: en ? `${user} started following you` : `${user} empezó a seguirte`, sub: "" };
+        return {
+          icon: "＋",
+          title: en ? `${user} started following you` : `${user} empezó a seguirte`,
+          sub: "",
+        };
       case "share":
-        return { icon: "↗", title: en ? `${user} shared the stream` : `${user} compartió la transmisión`, sub: "" };
+        return {
+          icon: "↗",
+          title: en ? `${user} shared the stream` : `${user} compartió la transmisión`,
+          sub: "",
+        };
       case "join":
         return { icon: "→", title: en ? `${user} joined the channel` : `${user} entró al canal`, sub: "" };
       case "subscribe":
-        return { icon: "★", title: en ? `${user} subscribed` : `${user} se suscribió`, sub: event.tier || "" };
+        return {
+          icon: "★",
+          title: en ? `${user} subscribed` : `${user} se suscribió`,
+          sub: event.tier || "",
+        };
       case "resubscribe":
         return {
           icon: "★",
@@ -558,7 +605,9 @@ function platformTagEl(platform, label) {
       case "raid":
         return {
           icon: "⚑",
-          title: en ? `${user} raided with ${event.viewers} viewers` : `${user} hizo raid con ${event.viewers} espectadores`,
+          title: en
+            ? `${user} raided with ${event.viewers} viewers`
+            : `${user} hizo raid con ${event.viewers} espectadores`,
           sub: "",
         };
       case "like":
@@ -568,14 +617,20 @@ function platformTagEl(platform, label) {
           sub: `Total ${event.total}`,
         };
       case "viewers":
-        return { icon: "◉", title: en ? `${event.viewers} viewers` : `${event.viewers} espectadores`, sub: "" };
+        return {
+          icon: "◉",
+          title: en ? `${event.viewers} viewers` : `${event.viewers} espectadores`,
+          sub: "",
+        };
       case "question":
         return { icon: "?", title: en ? `${user} asked` : `${user} preguntó`, sub: event.question };
       case "chatDelete":
         return {
           icon: "✕",
           title: en ? "Messages removed" : "Mensajes eliminados",
-          sub: en ? `${event.messageIds.length || event.userIds.length} reference(s)` : `${event.messageIds.length || event.userIds.length} referencia(s)`,
+          sub: en
+            ? `${event.messageIds.length || event.userIds.length} reference(s)`
+            : `${event.messageIds.length || event.userIds.length} referencia(s)`,
         };
       case "moderation":
         return {
@@ -634,7 +689,10 @@ function platformTagEl(platform, label) {
         container.appendChild(el("span", "frag-mention", fragment.text || `@${fragment.username || ""}`));
       } else if (fragment.type === "cheermote") {
         const span = el("span", "frag-bits");
-        span.append(document.createTextNode(fragment.text || ""), el("small", "", ` (${fragment.bits} bits)`));
+        span.append(
+          document.createTextNode(fragment.text || ""),
+          el("small", "", ` (${fragment.bits} bits)`),
+        );
         container.appendChild(span);
       } else {
         container.appendChild(document.createTextNode(fragment.text || ""));
@@ -650,9 +708,15 @@ function platformTagEl(platform, label) {
       avatar.alt = "";
       avatar.loading = "lazy";
       avatar.referrerPolicy = "no-referrer";
-      avatar.addEventListener("error", () => avatar.replaceWith(el("div", "avatar avatar-fallback", (event.user.displayName || "?").slice(0, 1).toUpperCase())));
+      avatar.addEventListener("error", () =>
+        avatar.replaceWith(
+          el("div", "avatar avatar-fallback", (event.user.displayName || "?").slice(0, 1).toUpperCase()),
+        ),
+      );
     } else {
-      row.appendChild(el("div", "avatar avatar-fallback", (event.user?.displayName || "?").slice(0, 1).toUpperCase()));
+      row.appendChild(
+        el("div", "avatar avatar-fallback", (event.user?.displayName || "?").slice(0, 1).toUpperCase()),
+      );
     }
     if (event.user?.avatarUrl) row.appendChild(avatar);
     const body = el("div", "chat-body");
@@ -660,13 +724,23 @@ function platformTagEl(platform, label) {
     meta.appendChild(platformTagEl(event.platform, PLATFORM_LABEL[event.platform] || event.platform));
     if (event.simulated) meta.appendChild(el("span", "test-badge", "PRUEBA"));
     for (const badge of event.user?.badges || []) {
-      const level = badge.setId === "gifter-level" ? badge.label : badge.label || (badge.id === "1" ? badge.setId : `${badge.setId} ${badge.id}`);
+      const level =
+        badge.setId === "gifter-level"
+          ? badge.label
+          : badge.label || (badge.id === "1" ? badge.setId : `${badge.setId} ${badge.id}`);
       if (level) meta.appendChild(el("span", "user-badge", level));
     }
     const name = el("span", "chat-name", event.user?.displayName || event.user?.username || "Anónimo");
     if (event.user?.color) name.style.color = event.user.color;
     meta.appendChild(name);
-    if (showTimestamps()) meta.appendChild(el("span", "chat-time", new Date(event.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })));
+    if (showTimestamps())
+      meta.appendChild(
+        el(
+          "span",
+          "chat-time",
+          new Date(event.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        ),
+      );
     body.appendChild(meta);
     const text = el("div", "chat-text");
     appendFragments(text, event);
@@ -686,7 +760,14 @@ function platformTagEl(platform, label) {
     main.appendChild(title);
     if (info.sub) main.appendChild(el("div", "event-sub", info.sub));
     row.appendChild(main);
-    if (showTimestamps()) row.appendChild(el("span", "event-time", new Date(event.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })));
+    if (showTimestamps())
+      row.appendChild(
+        el(
+          "span",
+          "event-time",
+          new Date(event.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        ),
+      );
     return row;
   }
 
@@ -700,7 +781,15 @@ function platformTagEl(platform, label) {
     const visible = state.events.filter(passesFilter);
     list.replaceChildren();
     if (visible.length === 0) {
-      list.appendChild(el("p", "empty", state.events.length ? "Ningún evento coincide con los filtros." : "Esperando eventos de TikTok o Twitch…"));
+      list.appendChild(
+        el(
+          "p",
+          "empty",
+          state.events.length
+            ? "Ningún evento coincide con los filtros."
+            : "Esperando eventos de TikTok o Twitch…",
+        ),
+      );
       return;
     }
     const fragment = document.createDocumentFragment();
@@ -749,15 +838,19 @@ function platformTagEl(platform, label) {
   function renderCounters() {
     const real = state.events.filter((event) => !event.simulated);
     const count = (types) => real.filter((event) => types.has(event.type)).length;
-    const byPlatform = (types, platform) => real.filter((event) => event.platform === platform && types.has(event.type)).length;
+    const byPlatform = (types, platform) =>
+      real.filter((event) => event.platform === platform && types.has(event.type)).length;
     const messages = new Set(["chat"]);
     const gifts = new Set(["gift", "giftSubscribe", "bits"]);
     const follows = new Set(["follow"]);
     const subs = new Set(["subscribe", "resubscribe", "giftSubscribe"]);
     const split = (types) => {
-      const parts = [["tiktok", "TikTok"], ["twitch", "Twitch"], ["kick", "Kick"], ["youtube", "YouTube"]].map(
-        ([platform, label]) => `${label} ${byPlatform(types, platform)}`,
-      );
+      const parts = [
+        ["tiktok", "TikTok"],
+        ["twitch", "Twitch"],
+        ["kick", "Kick"],
+        ["youtube", "YouTube"],
+      ].map(([platform, label]) => `${label} ${byPlatform(types, platform)}`);
       return parts.join(" · ");
     };
     $("count-messages").textContent = String(count(messages));
@@ -782,7 +875,13 @@ function platformTagEl(platform, label) {
       const line = el("div", "mini-line");
       line.appendChild(el("span", "who", event.user?.displayName || event.user?.username || "Anónimo"));
       line.appendChild(el("span", "what", event.message?.text || ""));
-      line.appendChild(el("span", "chat-time", new Date(event.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })));
+      line.appendChild(
+        el(
+          "span",
+          "chat-time",
+          new Date(event.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        ),
+      );
       feed.appendChild(line);
     }
   }
@@ -955,14 +1054,18 @@ function platformTagEl(platform, label) {
   document.querySelectorAll("#platform-filter button").forEach((button) => {
     button.addEventListener("click", () => {
       state.platform = button.dataset.platform;
-      document.querySelectorAll("#platform-filter button").forEach((other) => other.classList.toggle("is-active", other === button));
+      document
+        .querySelectorAll("#platform-filter button")
+        .forEach((other) => other.classList.toggle("is-active", other === button));
       renderChat();
     });
   });
   document.querySelectorAll("#type-filter button").forEach((button) => {
     button.addEventListener("click", () => {
       state.typeFilter = button.dataset.type;
-      document.querySelectorAll("#type-filter button").forEach((other) => other.classList.toggle("is-active", other === button));
+      document
+        .querySelectorAll("#type-filter button")
+        .forEach((other) => other.classList.toggle("is-active", other === button));
       renderChat();
     });
   });
@@ -994,7 +1097,8 @@ function platformTagEl(platform, label) {
     const simulated = state.events.filter((event) => event.simulated);
     const visible = simulated.length > 0;
     banner.hidden = !visible;
-    $("test-banner-count").textContent = `${simulated.length} evento${simulated.length === 1 ? "" : "s"} de prueba en la vista`;
+    $("test-banner-count").textContent =
+      `${simulated.length} evento${simulated.length === 1 ? "" : "s"} de prueba en la vista`;
     state.simulation.count = simulated.length;
     if (!visible) state.simulation.active = false;
   }
@@ -1076,7 +1180,9 @@ function platformTagEl(platform, label) {
   async function generateSimulation(times) {
     const status = $("sim-status");
     const buttons = [$("sim-generate"), $("sim-burst")];
-    buttons.forEach((button) => { button.disabled = true; });
+    buttons.forEach((button) => {
+      button.disabled = true;
+    });
     status.textContent = "Generando eventos de prueba (pipeline real)…";
     const events = [];
     let matched = 0;
@@ -1100,7 +1206,9 @@ function platformTagEl(platform, label) {
       if (lastError) toast(lastError, "error");
       renderSimulatorBanner();
     } finally {
-      buttons.forEach((button) => { button.disabled = false; });
+      buttons.forEach((button) => {
+        button.disabled = false;
+      });
     }
   }
 
@@ -1117,8 +1225,12 @@ function platformTagEl(platform, label) {
   $("sim-close").addEventListener("click", () => openSimulator(false));
   $("sim-platform").addEventListener("change", syncSimTypes);
   $("sim-type").addEventListener("change", syncSimFields);
-  $("sim-generate").addEventListener("click", () => { void generateSimulation(1); });
-  $("sim-burst").addEventListener("click", () => { void generateSimulation(5); });
+  $("sim-generate").addEventListener("click", () => {
+    void generateSimulation(1);
+  });
+  $("sim-burst").addEventListener("click", () => {
+    void generateSimulation(5);
+  });
   $("sim-clear").addEventListener("click", () => {
     clearSimulatedEvents();
     $("sim-status").textContent = "Eventos de prueba eliminados.";
@@ -1297,10 +1409,14 @@ function platformTagEl(platform, label) {
         audio.volume = Math.min(1, Math.max(0, Number(step.volume ?? 1)));
         timer = setTimeout(finish, Math.max(15000, step.text.length * 250));
         audio.addEventListener("ended", finish, { once: true });
-        audio.addEventListener("error", () => {
-          ttsPiperError(url);
-          finish();
-        }, { once: true });
+        audio.addEventListener(
+          "error",
+          () => {
+            ttsPiperError(url);
+            finish();
+          },
+          { once: true },
+        );
         audio.play().catch((error) => {
           if (error?.name === "NotAllowedError") {
             ttsPlayer.queue.unshift(step);
@@ -1327,10 +1443,13 @@ function platformTagEl(platform, label) {
       utterance.rate = Math.min(2, Math.max(0.5, Number(step.rate ?? 1)));
       utterance.pitch = Math.min(2, Math.max(0, Number(step.pitch ?? 1)));
       utterance.volume = Math.min(1, Math.max(0, Number(step.volume ?? 1)));
-      timer = setTimeout(() => {
-        synth.cancel();
-        finish();
-      }, Math.max(5000, step.text.length * 120));
+      timer = setTimeout(
+        () => {
+          synth.cancel();
+          finish();
+        },
+        Math.max(5000, step.text.length * 120),
+      );
       utterance.addEventListener("end", finish);
       utterance.addEventListener("error", (event) => {
         if (event.error === "not-allowed") {
@@ -1382,7 +1501,8 @@ function platformTagEl(platform, label) {
 
   // ---------- WebSocket ----------
   function connectWs() {
-    if (state.ws && (state.ws.readyState === WebSocket.OPEN || state.ws.readyState === WebSocket.CONNECTING)) return;
+    if (state.ws && (state.ws.readyState === WebSocket.OPEN || state.ws.readyState === WebSocket.CONNECTING))
+      return;
     const proto = location.protocol === "https:" ? "wss:" : "ws:";
     const tokenParam = TOKEN ? `&token=${encodeURIComponent(TOKEN)}` : "";
     const url = `${proto}//${location.host}/ws/multichat?subscribe=1&replay=1${tokenParam}`;
@@ -1937,7 +2057,10 @@ function platformTagEl(platform, label) {
     const events = catalogEvents().filter((event) => platformAllows(event, platform));
     select.replaceChildren();
     if (!events.length) {
-      const option = new Option(state.catalog ? "No hay eventos para esta plataforma" : "Cargando catálogo…", "");
+      const option = new Option(
+        state.catalog ? "No hay eventos para esta plataforma" : "Cargando catálogo…",
+        "",
+      );
       option.disabled = true;
       option.selected = true;
       select.appendChild(option);
@@ -1968,17 +2091,35 @@ function platformTagEl(platform, label) {
     }
     const parameters = event.parameters || [];
     if (!parameters.length) {
-      container.appendChild(el("p", "form-note", "Este evento no admite condiciones adicionales. Se ejecutará cada vez que ocurra."));
+      container.appendChild(
+        el(
+          "p",
+          "form-note",
+          "Este evento no admite condiciones adicionales. Se ejecutará cada vez que ocurra.",
+        ),
+      );
     }
     for (const id of parameters) {
       const base = state.catalog && state.catalog.parameters ? state.catalog.parameters[id] : null;
       if (!base) continue;
-      const amount = state.catalog && state.catalog.amountLabels ? state.catalog.amountLabels[event.id] : null;
-      const parameter = amount && (id === "minAmount" || id === "maxAmount")
-        ? { ...base, label: id === "minAmount" ? amount.min : amount.max, unit: amount.unit, help: amount.help }
-        : amount && (id === "minCount" || id === "maxCount") && amount.countMin
-          ? { ...base, label: id === "minCount" ? amount.countMin : amount.countMax, unit: amount.countUnit, help: amount.countHelp }
-          : base;
+      const amount =
+        state.catalog && state.catalog.amountLabels ? state.catalog.amountLabels[event.id] : null;
+      const parameter =
+        amount && (id === "minAmount" || id === "maxAmount")
+          ? {
+              ...base,
+              label: id === "minAmount" ? amount.min : amount.max,
+              unit: amount.unit,
+              help: amount.help,
+            }
+          : amount && (id === "minCount" || id === "maxCount") && amount.countMin
+            ? {
+                ...base,
+                label: id === "minCount" ? amount.countMin : amount.countMax,
+                unit: amount.countUnit,
+                help: amount.countHelp,
+              }
+            : base;
       const label = document.createElement("label");
       label.className = parameter.type === "checkbox" ? "check rule-condition" : "rule-condition";
       const text = el("span", "condition-label", parameter.label);
@@ -1986,7 +2127,8 @@ function platformTagEl(platform, label) {
       const input = document.createElement("input");
       input.dataset.param = id;
       input.id = `rule-param-${id}`;
-      input.type = parameter.type === "checkbox" ? "checkbox" : parameter.type === "number" ? "number" : "text";
+      input.type =
+        parameter.type === "checkbox" ? "checkbox" : parameter.type === "number" ? "number" : "text";
       if (parameter.type === "number") {
         if (parameter.min !== undefined) input.min = String(parameter.min);
         if (parameter.max !== undefined) input.max = String(parameter.max);
@@ -2024,7 +2166,9 @@ function platformTagEl(platform, label) {
   function ruleErrorNode(field, create = true) {
     if (!field || !field.id) return null;
     const scope = field.form || document;
-    const existing = [...scope.querySelectorAll(".field-error")].find((node) => node.dataset.for === field.id);
+    const existing = [...scope.querySelectorAll(".field-error")].find(
+      (node) => node.dataset.for === field.id,
+    );
     if (existing || !create) return existing || null;
     const node = el("span", "field-error");
     node.dataset.for = field.id;
@@ -2042,7 +2186,9 @@ function platformTagEl(platform, label) {
   }
 
   function removeDescribedBy(field, id) {
-    const described = (field.getAttribute("aria-describedby") || "").split(/\s+/).filter((item) => item && item !== id);
+    const described = (field.getAttribute("aria-describedby") || "")
+      .split(/\s+/)
+      .filter((item) => item && item !== id);
     if (described.length) field.setAttribute("aria-describedby", described.join(" "));
     else field.removeAttribute("aria-describedby");
   }
@@ -2050,7 +2196,7 @@ function platformTagEl(platform, label) {
   function syncRuleAdvancedErrorState() {
     const advanced = $("rule-advanced");
     if (!advanced) return;
-    advanced.classList.toggle("has-error", Boolean(advanced.querySelector('.field-error:not([hidden])')));
+    advanced.classList.toggle("has-error", Boolean(advanced.querySelector(".field-error:not([hidden])")));
   }
 
   function setFieldError(field, message) {
@@ -2145,7 +2291,10 @@ function platformTagEl(platform, label) {
       if (values[min] !== undefined && values[max] !== undefined && values[min] > values[max]) {
         const message = `El mínimo de ${label} no puede ser mayor que el máximo.`;
         errors.push(message);
-        for (const input of [container.querySelector(`input[data-param="${min}"]`), container.querySelector(`input[data-param="${max}"]`)]) {
+        for (const input of [
+          container.querySelector(`input[data-param="${min}"]`),
+          container.querySelector(`input[data-param="${max}"]`),
+        ]) {
           if (!input) continue;
           invalidFields.push(input);
           if (mark) setFieldError(input, message);
@@ -2159,7 +2308,9 @@ function platformTagEl(platform, label) {
     const select = $("rule-step-kind");
     if (!select) return;
     const event = currentCatalogEvent();
-    const actions = event ? event.actions : ["sound", "speak", "media", "obsScene", "obs", "counter", "webhook"];
+    const actions = event
+      ? event.actions
+      : ["sound", "speak", "media", "obsScene", "obs", "counter", "webhook"];
     select.replaceChildren(...actions.map((kind) => new Option(ACTION_LABELS[kind] || kind, kind)));
     select.value = selected && actions.includes(selected) ? selected : actions[0];
     syncRuleActionFields();
@@ -2176,7 +2327,9 @@ function platformTagEl(platform, label) {
   function readRuleRoles() {
     const box = $("rule-roles");
     if (!box) return undefined;
-    const checked = [...box.querySelectorAll("input[data-role]")].filter((input) => input.checked).map((input) => input.dataset.role);
+    const checked = [...box.querySelectorAll("input[data-role]")]
+      .filter((input) => input.checked)
+      .map((input) => input.dataset.role);
     // Vacío o «Todos» = sin filtro (todos pueden activarla).
     if (!checked.length || checked.includes("everyone")) return undefined;
     return checked;
@@ -2240,16 +2393,18 @@ function platformTagEl(platform, label) {
       syncObsSceneList();
     }
     $("rule-step-help").textContent = STEP_HELP[kind] || "";
-    $("rule-step-value").placeholder = kind === "speak"
-      ? "Texto con variables, por ejemplo: {nickname} dice {message}"
-      : kind === "obsScene"
-        ? "Nombre exacto de la escena"
-        : "URL http(s) o archivo /media/…";
-    $("rule-value-help").textContent = kind === "speak"
-      ? VARIABLE_HELP
-      : kind === "counter" || kind === "obs"
-        ? "Estos pasos se ejecutan en el servidor; no hacen falta URL ni texto aquí."
-        : "El valor debe ser válido para la acción seleccionada.";
+    $("rule-step-value").placeholder =
+      kind === "speak"
+        ? "Texto con variables, por ejemplo: {nickname} dice {message}"
+        : kind === "obsScene"
+          ? "Nombre exacto de la escena"
+          : "URL http(s) o archivo /media/…";
+    $("rule-value-help").textContent =
+      kind === "speak"
+        ? VARIABLE_HELP
+        : kind === "counter" || kind === "obs"
+          ? "Estos pasos se ejecutan en el servidor; no hacen falta URL ni texto aquí."
+          : "El valor debe ser válido para la acción seleccionada.";
   }
 
   function syncRuleFields(trigger) {
@@ -2298,7 +2453,9 @@ function platformTagEl(platform, label) {
 
     const systemGroup = document.createElement("optgroup");
     systemGroup.label = "Voces del sistema";
-    for (const voice of [...voices].sort((a, b) => `${a.lang}${a.name}`.localeCompare(`${b.lang}${b.name}`))) {
+    for (const voice of [...voices].sort((a, b) =>
+      `${a.lang}${a.name}`.localeCompare(`${b.lang}${b.name}`),
+    )) {
       systemGroup.append(
         new Option(
           `${voice.name} — ${voice.lang} (${voice.localService ? "local" : "en línea"})`,
@@ -2314,12 +2471,11 @@ function platformTagEl(platform, label) {
 
     const piperGroup = document.createElement("optgroup");
     piperGroup.label = "Voces locales (Piper)";
-    for (const voice of [...state.piperVoices].sort((a, b) => `${a.language}${a.name}`.localeCompare(`${b.language}${b.name}`))) {
+    for (const voice of [...state.piperVoices].sort((a, b) =>
+      `${a.language}${a.name}`.localeCompare(`${b.language}${b.name}`),
+    )) {
       piperGroup.append(
-        new Option(
-          `${voice.name} — ${voice.language} (local, ${voice.quality})`,
-          `piper:${voice.id}`,
-        ),
+        new Option(`${voice.name} — ${voice.language} (local, ${voice.quality})`, `piper:${voice.id}`),
       );
     }
     if (!state.piperVoices.length) {
@@ -2365,7 +2521,14 @@ function platformTagEl(platform, label) {
   const TTS_EMOJI = String.raw`(?:\p{Extended_Pictographic}(?:\p{Emoji_Modifier}|[\uFE0E\uFE0F])?(?:\u200D\p{Extended_Pictographic}(?:\p{Emoji_Modifier}|[\uFE0E\uFE0F])?)*|\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3)`;
   const TTS_SPEAKABLE = new RegExp(`(?:${TTS_EMOJI})|[A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9\\s]`, "gu");
   function sanitizeTtsNickname(nickname, fallbackUsername = "") {
-    const clean = (text) => (String(text ?? "").match(TTS_SPEAKABLE)?.join("") ?? "").replace(/\s+/g, " ").trim();
+    const clean = (text) =>
+      (
+        String(text ?? "")
+          .match(TTS_SPEAKABLE)
+          ?.join("") ?? ""
+      )
+        .replace(/\s+/g, " ")
+        .trim();
     return clean(nickname) || clean(fallbackUsername) || "Alguien";
   }
 
@@ -2517,6 +2680,25 @@ function platformTagEl(platform, label) {
   const audioDeviceTest = $("audio-device-test");
   const audioDeviceStatus = $("audio-device-status");
   const audioDeviceNote = $("audio-device-note");
+  const audioLocalEnabled = $("audio-local-enabled");
+
+  // Local playback enabled state (persisted in localStorage)
+  const LOCAL_PLAYBACK_KEY = "tiklive.localPlayback";
+  function getLocalPlaybackEnabled() {
+    try {
+      const saved = localStorage.getItem(LOCAL_PLAYBACK_KEY);
+      return saved === null ? true : saved === "true";
+    } catch {
+      return true;
+    }
+  }
+  function setLocalPlaybackEnabled(enabled) {
+    try {
+      localStorage.setItem(LOCAL_PLAYBACK_KEY, String(enabled));
+    } catch {}
+    // Notify other tabs
+    window.dispatchEvent(new CustomEvent("tiklive:localPlayback", { detail: enabled }));
+  }
 
   function setAudioDeviceStatus(text, kind) {
     if (!audioDeviceStatus) return;
@@ -2564,7 +2746,10 @@ function platformTagEl(platform, label) {
     setAudioDeviceStatus("Cambiando la salida de audio…", "pending");
     try {
       const change = await window.__tikliveTauri.invoke("audio_set_device", { deviceName: deviceId });
-      setAudioDeviceStatus(`Salida activa: ${describeAudioDevice(change)}`, change?.fellBack ? "error" : "saved");
+      setAudioDeviceStatus(
+        `Salida activa: ${describeAudioDevice(change)}`,
+        change?.fellBack ? "error" : "saved",
+      );
     } catch (error) {
       setAudioDeviceStatus(`No se pudo cambiar la salida: ${errorMessage(error)}`, "error");
     }
@@ -2594,6 +2779,17 @@ function platformTagEl(platform, label) {
     });
     audioDeviceTest?.addEventListener("click", () => {
       void testAudioOutput();
+    });
+    // Local playback toggle
+    if (audioLocalEnabled) {
+      audioLocalEnabled.checked = getLocalPlaybackEnabled();
+      audioLocalEnabled.addEventListener("change", () => {
+        setLocalPlaybackEnabled(audioLocalEnabled.checked);
+      });
+    }
+    // Listen for changes from other tabs
+    window.addEventListener("tiklive:localPlayback", (e) => {
+      if (audioLocalEnabled) audioLocalEnabled.checked = e.detail;
     });
     void refreshAudioDevices();
   } else if (audioDeviceNote) {
@@ -2729,8 +2925,16 @@ function platformTagEl(platform, label) {
     if (!state.piperAvailable || !state.piperVoices.length) return "";
     const language = state.settings?.alertLanguage === "en" ? "en" : "es";
     const voice =
-      state.piperVoices.find((item) => String(item.language || "").toLowerCase().startsWith(language)) ||
-      state.piperVoices.find((item) => String(item.language || "").toLowerCase().startsWith("es")) ||
+      state.piperVoices.find((item) =>
+        String(item.language || "")
+          .toLowerCase()
+          .startsWith(language),
+      ) ||
+      state.piperVoices.find((item) =>
+        String(item.language || "")
+          .toLowerCase()
+          .startsWith("es"),
+      ) ||
       state.piperVoices[0];
     return voice ? `piper:${voice.id}` : "";
   }
@@ -2749,16 +2953,19 @@ function platformTagEl(platform, label) {
       name = `${template.name} (${suffix})`;
       suffix += 1;
     }
-    const platforms = event.compatibility === "shared"
-      ? []
-      : event.compatibility === "both-specific"
-        ? [(() => {
-            const chosen = $("rule-platform").value;
-            return Array.isArray(event.supportedPlatforms) && event.supportedPlatforms.includes(chosen)
-              ? chosen
-              : event.supportedPlatforms[0];
-          })()]
-        : [event.compatibility];
+    const platforms =
+      event.compatibility === "shared"
+        ? []
+        : event.compatibility === "both-specific"
+          ? [
+              (() => {
+                const chosen = $("rule-platform").value;
+                return Array.isArray(event.supportedPlatforms) && event.supportedPlatforms.includes(chosen)
+                  ? chosen
+                  : event.supportedPlatforms[0];
+              })(),
+            ]
+          : [event.compatibility];
     const speak = {
       kind: "speak",
       text: state.settings?.alertLanguage === "en" ? template.textEn : template.text,
@@ -2808,7 +3015,11 @@ function platformTagEl(platform, label) {
     for (const item of state.ruleHistory) {
       const line = el("div", "mini-line");
       if (item.simulated) line.classList.add("is-simulated");
-      const time = new Date(item.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      const time = new Date(item.timestamp).toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+      });
       const text = el("span", "mini-text", `${time} · ${item.ruleName}`);
       if (item.simulated) text.appendChild(el("span", "test-badge", "PRUEBA"));
       const kinds = [...new Set(item.steps.map((step) => step.kind))].join(", ");
@@ -2820,11 +3031,12 @@ function platformTagEl(platform, label) {
   function ruleTestPayload(rule) {
     const type = rule.trigger.types[0] || "chat";
     const event = catalogEvents().find((item) => item.id === type);
-    const platform = rule.platforms.length === 1
-      ? rule.platforms[0]
-      : event && event.compatibility !== "shared" && event.compatibility !== "both-specific"
-        ? event.compatibility
-        : "twitch";
+    const platform =
+      rule.platforms.length === 1
+        ? rule.platforms[0]
+        : event && event.compatibility !== "shared" && event.compatibility !== "both-specific"
+          ? event.compatibility
+          : "twitch";
     const payload = {
       platform,
       type,
@@ -2846,7 +3058,8 @@ function platformTagEl(platform, label) {
       : rule.trigger.keyword || "Mensaje de prueba de la regla";
     const minimum = Math.max(rule.trigger.minLength || 0, 0);
     if (message.length < minimum) message = message.padEnd(minimum, " x");
-    if (rule.trigger.maxLength && message.length > rule.trigger.maxLength) message = message.slice(0, rule.trigger.maxLength);
+    if (rule.trigger.maxLength && message.length > rule.trigger.maxLength)
+      message = message.slice(0, rule.trigger.maxLength);
     const words = message.trim().split(/\s+/).filter(Boolean);
     const minWords = rule.trigger.minWords || 0;
     while (words.length < minWords) words.push("prueba");
@@ -2891,7 +3104,8 @@ function platformTagEl(platform, label) {
         result.textContent = `La regla se ejecutó con ${outcome.matched} coincidencia(s). Acciones: ${steps || "sin acciones visibles"}. El evento de prueba está marcado en el chat.`;
       } else {
         result.classList.add("state-warning");
-        result.textContent = "La regla no se ejecutó con este evento de prueba. Revisa la plataforma, el tipo de evento y las condiciones. Las reglas del editor clásico son independientes de este motor unificado.";
+        result.textContent =
+          "La regla no se ejecutó con este evento de prueba. Revisa la plataforma, el tipo de evento y las condiciones. Las reglas del editor clásico son independientes de este motor unificado.";
       }
     } catch (error) {
       result.classList.add("state-error");
@@ -2911,12 +3125,13 @@ function platformTagEl(platform, label) {
 
   function ruleSummary(rule) {
     const event = catalogEvents().find((item) => item.id === (rule.trigger.types[0] || ""));
-    const type = event ? event.label : (rule.trigger.types[0] || "cualquier evento");
+    const type = event ? event.label : rule.trigger.types[0] || "cualquier evento";
     const extras = [];
     for (const [id, value] of Object.entries(rule.trigger)) {
       if (id === "types" || value === undefined || value === "" || value === false) continue;
       const parameter = state.catalog && state.catalog.parameters ? state.catalog.parameters[id] : null;
-      const amount = event && state.catalog && state.catalog.amountLabels ? state.catalog.amountLabels[event.id] : null;
+      const amount =
+        event && state.catalog && state.catalog.amountLabels ? state.catalog.amountLabels[event.id] : null;
       let label = parameter ? parameter.label : id;
       if (amount && id === "minAmount") label = amount.min;
       if (amount && id === "maxAmount") label = amount.max;
@@ -2925,10 +3140,16 @@ function platformTagEl(platform, label) {
       extras.push(`${label}: ${value}`);
     }
     if (rule.cooldown) extras.push(`enfriamiento ${rule.cooldown}s`);
-    if (Array.isArray(rule.allowedRoles) && rule.allowedRoles.length && !rule.allowedRoles.includes("everyone")) {
+    if (
+      Array.isArray(rule.allowedRoles) &&
+      rule.allowedRoles.length &&
+      !rule.allowedRoles.includes("everyone")
+    ) {
       extras.push(`roles: ${rule.allowedRoles.map((role) => ROLE_LABELS[role] || role).join("/")}`);
     }
-    const platforms = rule.platforms.length ? rule.platforms.map((item) => PLATFORM_LABELS[item]).join(" + ") : "Todas las plataformas";
+    const platforms = rule.platforms.length
+      ? rule.platforms.map((item) => PLATFORM_LABELS[item]).join(" + ")
+      : "Todas las plataformas";
     return `${platforms} · ${type}${extras.length ? ` · ${extras.join(" · ")}` : ""}`;
   }
 
@@ -2946,7 +3167,11 @@ function platformTagEl(platform, label) {
       const input = document.createElement("input");
       input.type = "checkbox";
       input.checked = rule.enabled;
-      input.addEventListener("change", () => saveRuleList(state.rules.rules.map((item) => (item.id === rule.id ? { ...item, enabled: input.checked } : item))));
+      input.addEventListener("change", () =>
+        saveRuleList(
+          state.rules.rules.map((item) => (item.id === rule.id ? { ...item, enabled: input.checked } : item)),
+        ),
+      );
       toggle.append(input, el("span"));
       const body = el("div", "rule-body");
       body.appendChild(el("div", "rule-name", rule.name));
@@ -2958,7 +3183,9 @@ function platformTagEl(platform, label) {
       const test = el("button", "btn btn-small", "Probar");
       test.type = "button";
       test.title = "Probar esta regla con un evento local";
-      test.addEventListener("click", () => { void testRule(rule); });
+      test.addEventListener("click", () => {
+        void testRule(rule);
+      });
       const edit = el("button", "btn btn-small", "Editar");
       edit.type = "button";
       edit.title = "Editar esta regla";
@@ -2967,7 +3194,8 @@ function platformTagEl(platform, label) {
       remove.type = "button";
       remove.title = "Eliminar esta regla";
       remove.addEventListener("click", () => {
-        if (confirm(`¿Eliminar la regla «${rule.name}»?`)) saveRuleList(state.rules.rules.filter((item) => item.id !== rule.id));
+        if (confirm(`¿Eliminar la regla «${rule.name}»?`))
+          saveRuleList(state.rules.rules.filter((item) => item.id !== rule.id));
       });
       actions.append(test, edit, remove);
       row.append(toggle, body, actions);
@@ -3008,11 +3236,14 @@ function platformTagEl(platform, label) {
     $("rule-name").value = rule.name;
     const triggerType = rule.trigger.types[0] || "chat";
     const triggerEvent = catalogEvents().find((item) => item.id === triggerType);
-    const platform = rule.platforms.length === 1
-      ? rule.platforms[0]
-      : triggerEvent && triggerEvent.compatibility !== "shared" && triggerEvent.compatibility !== "both-specific"
-        ? triggerEvent.compatibility
-        : "all";
+    const platform =
+      rule.platforms.length === 1
+        ? rule.platforms[0]
+        : triggerEvent &&
+            triggerEvent.compatibility !== "shared" &&
+            triggerEvent.compatibility !== "both-specific"
+          ? triggerEvent.compatibility
+          : "all";
     $("rule-platform").value = platform;
     renderRuleTypeOptions(triggerType);
     renderRuleConditions(rule.trigger);
@@ -3059,7 +3290,8 @@ function platformTagEl(platform, label) {
         $("rule-obs-action").value = step.action || "set_scene";
         $("rule-obs-scene").value = step.sceneName || "";
         $("rule-obs-source").value = step.sourceName || "";
-        $("rule-obs-visible").value = step.visible === true ? "true" : step.visible === false ? "false" : "toggle";
+        $("rule-obs-visible").value =
+          step.visible === true ? "true" : step.visible === false ? "false" : "toggle";
         syncObsStepFields();
         syncObsSceneList();
       }
@@ -3120,7 +3352,10 @@ function platformTagEl(platform, label) {
     if (!eventDef) {
       addInvalid($("rule-type"), "Selecciona un tipo de evento del catálogo.");
     } else if (!platformAllows(eventDef, platform)) {
-      addInvalid($("rule-type"), "El evento elegido no está disponible para esa plataforma. Cambia la plataforma o el tipo de evento.");
+      addInvalid(
+        $("rule-type"),
+        "El evento elegido no está disponible para esa plataforma. Cambia la plataforma o el tipo de evento.",
+      );
     }
 
     const { values, invalidFields: conditionFields } = readRuleConditions({ mark: true });
@@ -3163,13 +3398,21 @@ function platformTagEl(platform, label) {
         addInvalid($("rule-counter-value"), "La cantidad debe ser un número entero igual o mayor que 0.");
       }
     } else if (kind === "obs") {
-      if (obsAction === "set_scene" && !obsScene) addInvalid($("rule-obs-scene"), "Escribe o elige la escena de destino.");
-      if (obsAction !== "set_scene" && !obsSource) addInvalid($("rule-obs-source"), "Escribe el nombre de la fuente en OBS.");
+      if (obsAction === "set_scene" && !obsScene)
+        addInvalid($("rule-obs-scene"), "Escribe o elige la escena de destino.");
+      if (obsAction !== "set_scene" && !obsSource)
+        addInvalid($("rule-obs-source"), "Escribe el nombre de la fuente en OBS.");
     } else if (!value) {
-      addInvalid(valueInput, kind === "speak" ? "Escribe el texto que se leerá con TTS." : "La acción necesita un valor.");
+      addInvalid(
+        valueInput,
+        kind === "speak" ? "Escribe el texto que se leerá con TTS." : "La acción necesita un valor.",
+      );
     } else if (kind === "speak" && value.length > 300) {
       addInvalid(valueInput, `El texto de voz admite como máximo 300 caracteres (actual: ${value.length}).`);
-    } else if ((kind === "sound" || kind === "media" || kind === "webhook") && !/^(https?:\/\/|\/media\/)/.test(value)) {
+    } else if (
+      (kind === "sound" || kind === "media" || kind === "webhook") &&
+      !/^(https?:\/\/|\/media\/)/.test(value)
+    ) {
       addInvalid(valueInput, "Usa una URL http(s) o un archivo /media/…");
     }
 
@@ -3192,9 +3435,10 @@ function platformTagEl(platform, label) {
       if (advanced && invalid.some((field) => advanced.contains(field))) {
         advanced.open = true;
       }
-      const summary = invalid.length === 1
-        ? "Revisa el campo marcado antes de guardar."
-        : `Revisa ${invalid.length} campos marcados antes de guardar.`;
+      const summary =
+        invalid.length === 1
+          ? "Revisa el campo marcado antes de guardar."
+          : `Revisa ${invalid.length} campos marcados antes de guardar.`;
       setFormState(form, "error", summary);
       invalid[0].focus({ preventScroll: true });
       invalid[0].scrollIntoView({ block: "nearest" });
@@ -3248,7 +3492,9 @@ function platformTagEl(platform, label) {
         volume: boundedNumber($("rule-intro-volume").value, 0, 1, 1),
       };
     }
-    const existing = state.editingRule ? state.rules.rules.find((item) => item.id === state.editingRule) : null;
+    const existing = state.editingRule
+      ? state.rules.rules.find((item) => item.id === state.editingRule)
+      : null;
     if (existing) rule.enabled = existing.enabled;
     const rules = existing
       ? state.rules.rules.map((item) => (item.id === rule.id ? rule : item))
@@ -3265,7 +3511,13 @@ function platformTagEl(platform, label) {
       setFormState(form, "", "");
       return;
     }
-    setFormState(form, "error", count === 1 ? "Revisa el campo marcado antes de guardar." : `Revisa ${count} campos marcados antes de guardar.`);
+    setFormState(
+      form,
+      "error",
+      count === 1
+        ? "Revisa el campo marcado antes de guardar."
+        : `Revisa ${count} campos marcados antes de guardar.`,
+    );
   }
 
   function handleRuleFormEdit(target) {
@@ -3466,7 +3718,11 @@ function platformTagEl(platform, label) {
     button.textContent = "Cargando…";
     try {
       while (state.points.rows.length < state.points.total && state.points.rows.length < POINTS_ALL_CAP) {
-        const remaining = Math.min(200, state.points.total - state.points.rows.length, POINTS_ALL_CAP - state.points.rows.length);
+        const remaining = Math.min(
+          200,
+          state.points.total - state.points.rows.length,
+          POINTS_ALL_CAP - state.points.rows.length,
+        );
         const data = await api(pointsUrl(remaining, state.points.rows.length, state.points.query));
         const page = data.viewers || [];
         if (page.length === 0) break;
@@ -3476,7 +3732,10 @@ function platformTagEl(platform, label) {
       state.points.offset = state.points.rows.length;
       renderLeaderboard(state.points.rows, state.points.total);
       if (state.points.rows.length < state.points.total) {
-        toast(`Se muestran los primeros ${state.points.rows.length} de ${state.points.total} usuarios.`, "warning");
+        toast(
+          `Se muestran los primeros ${state.points.rows.length} de ${state.points.total} usuarios.`,
+          "warning",
+        );
       }
     } catch (error) {
       toast(error.message, "error");
@@ -3514,15 +3773,28 @@ function platformTagEl(platform, label) {
     result.replaceChildren();
     const count = Number(total) || viewers.length;
     if (!viewers.length) {
-      result.appendChild(el("p", "empty", state.points.query ? "Ningún espectador coincide con la búsqueda." : "Todavía no hay puntos para este canal."));
+      result.appendChild(
+        el(
+          "p",
+          "empty",
+          state.points.query
+            ? "Ningún espectador coincide con la búsqueda."
+            : "Todavía no hay puntos para este canal.",
+        ),
+      );
       renderPointsCount();
       return;
     }
-    const summary = el("p", "card-note", `${viewers.length} de ${count} espectadores visibles · ordenados por puntos.`);
+    const summary = el(
+      "p",
+      "card-note",
+      `${viewers.length} de ${count} espectadores visibles · ordenados por puntos.`,
+    );
     const table = el("table", "table");
     const thead = el("thead");
     const headRow = el("tr");
-    for (const label of ["#", "Plataforma", "Espectador", "Puntos", "Mensajes", "Monedas"]) headRow.appendChild(el("th", "", label));
+    for (const label of ["#", "Plataforma", "Espectador", "Puntos", "Mensajes", "Monedas"])
+      headRow.appendChild(el("th", "", label));
     thead.appendChild(headRow);
     const tbody = el("tbody");
     viewers.forEach((viewer, index) => {
@@ -3535,7 +3807,11 @@ function platformTagEl(platform, label) {
       tr.appendChild(platformTd);
       const name = el("td");
       name.appendChild(el("strong", "", viewer.nickname || viewer.uniqueId));
-      const meta = el("div", "muted", `@${viewer.uniqueId} · ${viewerPlatform.charAt(0).toUpperCase() + viewerPlatform.slice(1)}`);
+      const meta = el(
+        "div",
+        "muted",
+        `@${viewer.uniqueId} · ${viewerPlatform.charAt(0).toUpperCase() + viewerPlatform.slice(1)}`,
+      );
       name.appendChild(meta);
       tr.appendChild(name);
       tr.appendChild(el("td", "", String(viewer.points)));
@@ -3558,8 +3834,12 @@ function platformTagEl(platform, label) {
     await loadPoints();
   });
 
-  $("points-more").addEventListener("click", () => { void loadMorePoints(POINTS_STEP); });
-  $("points-all").addEventListener("click", () => { void loadAllPoints(); });
+  $("points-more").addEventListener("click", () => {
+    void loadMorePoints(POINTS_STEP);
+  });
+  $("points-all").addEventListener("click", () => {
+    void loadAllPoints();
+  });
   $("points-less").addEventListener("click", () => {
     state.points.rows = state.points.rows.slice(0, POINTS_PAGE);
     state.points.offset = state.points.rows.length;
@@ -3623,7 +3903,10 @@ function platformTagEl(platform, label) {
     };
     setFormState(form, "saving", "Guardando reglas de puntos…");
     try {
-      state.pointsSettings = await api(`/api/sessions/${encodeURIComponent(state.pointsUsername)}/points/settings`, { method: "PUT", body });
+      state.pointsSettings = await api(
+        `/api/sessions/${encodeURIComponent(state.pointsUsername)}/points/settings`,
+        { method: "PUT", body },
+      );
       setFormState(form, "saved", "Reglas de puntos guardadas.");
       toast("Reglas de puntos guardadas.", "ok");
     } catch (error) {
@@ -3676,7 +3959,9 @@ function platformTagEl(platform, label) {
   document.querySelectorAll("#accent-swatches [data-accent]").forEach((button) => {
     button.addEventListener("click", () => {
       document.documentElement.dataset.accent = button.dataset.accent;
-      document.querySelectorAll("#accent-swatches [data-accent]").forEach((other) => other.classList.toggle("is-active", other === button));
+      document
+        .querySelectorAll("#accent-swatches [data-accent]")
+        .forEach((other) => other.classList.toggle("is-active", other === button));
       applyAppearance();
     });
   });
@@ -3714,7 +3999,10 @@ function platformTagEl(platform, label) {
         toast("Twitch desconectado.", "ok");
       } else if (action === "kick-connect") {
         const channel =
-          $("kick-channel-input")?.value.trim() || $("kick-channel")?.value.trim() || state.settings?.kick?.channel || "";
+          $("kick-channel-input")?.value.trim() ||
+          $("kick-channel")?.value.trim() ||
+          state.settings?.kick?.channel ||
+          "";
         if (!channel) {
           showView("inicio");
           $("kick-channel-input")?.focus();
@@ -3729,7 +4017,10 @@ function platformTagEl(platform, label) {
         toast("Kick desconectado.", "ok");
       } else if (action === "youtube-connect") {
         const source =
-          $("youtube-source-input")?.value.trim() || $("youtube-source")?.value.trim() || state.settings?.youtube?.source || "";
+          $("youtube-source-input")?.value.trim() ||
+          $("youtube-source")?.value.trim() ||
+          state.settings?.youtube?.source ||
+          "";
         if (!source) {
           showView("inicio");
           $("youtube-source-input")?.focus();
@@ -4386,7 +4677,8 @@ function platformTagEl(platform, label) {
 
   async function restoreOverlayCode() {
     if (!overlayEditor.name) return;
-    if (!window.confirm("Se eliminará tu versión personalizada y volverá el diseño original. ¿Continuar?")) return;
+    if (!window.confirm("Se eliminará tu versión personalizada y volverá el diseño original. ¿Continuar?"))
+      return;
     const button = $("overlay-code-restore");
     if (button) button.disabled = true;
     try {
@@ -4682,7 +4974,10 @@ function platformTagEl(platform, label) {
     const rate = continuousSimRate();
     renderContinuousSimulation(true);
     setOverlayTestStatus(`Prueba continua activa: un evento cada ${(rate / 1000).toFixed(1)} s.`);
-    toast("Prueba continua iniciada: pipeline real (reglas, sonidos/TTS, puntos) hacia los 6 overlays.", "ok");
+    toast(
+      "Prueba continua iniciada: pipeline real (reglas, sonidos/TTS, puntos) hacia los 6 overlays.",
+      "ok",
+    );
     continuousSimTimer = setInterval(() => void runContinuousSimTick(), rate);
     void waitForOverlayPreviewReady().then(() => {
       if (!continuousSimTimer) return;
@@ -4709,7 +5004,9 @@ function platformTagEl(platform, label) {
     if (!continuousSimTimer) return;
     clearInterval(continuousSimTimer);
     continuousSimTimer = setInterval(() => void runContinuousSimTick(), continuousSimRate());
-    setOverlayTestStatus(`Prueba continua activa: un evento cada ${(continuousSimRate() / 1000).toFixed(1)} s.`);
+    setOverlayTestStatus(
+      `Prueba continua activa: un evento cada ${(continuousSimRate() / 1000).toFixed(1)} s.`,
+    );
   }
 
   async function sendOverlayTestEvent(type) {
@@ -4916,7 +5213,8 @@ function platformTagEl(platform, label) {
       const volumeRaw = row.querySelector(".tts-profile-volume").value.trim();
       const profile = {};
       if (voice) profile.voice = voice;
-      if (rateRaw !== "" && Number.isFinite(Number(rateRaw))) profile.rate = Math.min(2, Math.max(0.5, Number(rateRaw)));
+      if (rateRaw !== "" && Number.isFinite(Number(rateRaw)))
+        profile.rate = Math.min(2, Math.max(0.5, Number(rateRaw)));
       if (volumeRaw !== "" && Number.isFinite(Number(volumeRaw)))
         profile.volume = Math.min(1, Math.max(0, Number(volumeRaw)));
       if (Object.keys(profile).length > 0) profiles[row.dataset.ttsProfile] = profile;
@@ -4946,7 +5244,10 @@ function platformTagEl(platform, label) {
       if (statusNode) statusNode.textContent = "Guardando…";
       try {
         await api("/api/multichat/settings/tts", { method: "PUT", body: collectTtsSettings() });
-        state.settings = await api("/api/multichat/settings/alerts", { method: "PUT", body: collectAlertSettings() });
+        state.settings = await api("/api/multichat/settings/alerts", {
+          method: "PUT",
+          body: collectAlertSettings(),
+        });
         if (statusNode) statusNode.textContent = "Ajustes guardados.";
         toast("Ajustes de voz y cola TTS guardados.", "ok");
       } catch (error) {
@@ -4962,7 +5263,10 @@ function platformTagEl(platform, label) {
     try {
       const data = await api("/api/media");
       const audio = (Array.isArray(data?.media) ? data.media : []).filter((item) => item.kind === "audio");
-      select.replaceChildren(new Option("— Desde la biblioteca —", ""), ...audio.map((item) => new Option(item.name, item.id)));
+      select.replaceChildren(
+        new Option("— Desde la biblioteca —", ""),
+        ...audio.map((item) => new Option(item.name, item.id)),
+      );
     } catch {
       select.replaceChildren(new Option("Biblioteca no disponible", ""));
     }
@@ -4988,7 +5292,10 @@ function platformTagEl(platform, label) {
     grid.replaceChildren(
       ...soundboardPads.map((pad) => {
         const tile = el("div", "soundboard-tile");
-        tile.style.setProperty("--pad-color", /^#[0-9a-fA-F]{6}$/.test(pad.color || "") ? pad.color : "#7c5cff");
+        tile.style.setProperty(
+          "--pad-color",
+          /^#[0-9a-fA-F]{6}$/.test(pad.color || "") ? pad.color : "#7c5cff",
+        );
         const play = el("button", "pad-play");
         play.type = "button";
         play.dataset.padPlay = pad.id;
@@ -5071,7 +5378,9 @@ function platformTagEl(platform, label) {
   function comboFromKey(event) {
     const isFunction = /^F(?:[1-9]|1[0-2])$/.test(event.key);
     if (event.metaKey) return null;
-    const modifiers = [event.ctrlKey && "Ctrl", event.altKey && "Alt", event.shiftKey && "Shift"].filter(Boolean);
+    const modifiers = [event.ctrlKey && "Ctrl", event.altKey && "Alt", event.shiftKey && "Shift"].filter(
+      Boolean,
+    );
     if (modifiers.length > 2) return null;
     if (isFunction && modifiers.length === 0) return event.key;
     if (modifiers.length === 0) return null;
@@ -5265,7 +5574,10 @@ function platformTagEl(platform, label) {
         const copy = el("button", "btn btn-small", "Copiar");
         copy.type = "button";
         copy.addEventListener("click", () => {
-          navigator.clipboard.writeText(url).then(() => toast("URL copiada.", "ok")).catch(() => toast("No se pudo copiar.", "error"));
+          navigator.clipboard
+            .writeText(url)
+            .then(() => toast("URL copiada.", "ok"))
+            .catch(() => toast("No se pudo copiar.", "error"));
         });
         row.append(code, copy);
         audio.appendChild(row);
@@ -5626,15 +5938,25 @@ function platformTagEl(platform, label) {
     const status = $("poll-status");
     if (!badge || !status) return;
     const has = pollLive !== null;
-    badge.textContent = has ? (pollLive.status === "open" ? "Encuesta activa" : "Encuesta cerrada") : "Sin encuesta";
+    badge.textContent = has
+      ? pollLive.status === "open"
+        ? "Encuesta activa"
+        : "Encuesta cerrada"
+      : "Sin encuesta";
     if (!has) {
-      status.textContent = "Crea una encuesta y el chat vota respondiendo con el número o la palabra clave. El overlay se actualiza solo.";
+      status.textContent =
+        "Crea una encuesta y el chat vota respondiendo con el número o la palabra clave. El overlay se actualiza solo.";
     } else {
       const total = pollLive.totalVotes;
       const lines = pollLive.options
-        .map((option) => `«${option.label}» ${option.votes} (${total ? Math.round((option.votes / total) * 100) : 0}%)`)
+        .map(
+          (option) =>
+            `«${option.label}» ${option.votes} (${total ? Math.round((option.votes / total) * 100) : 0}%)`,
+        )
         .join(" · ");
-      const winnerOption = pollLive.winnerKey ? pollLive.options.find((option) => option.key === pollLive.winnerKey) : undefined;
+      const winnerOption = pollLive.winnerKey
+        ? pollLive.options.find((option) => option.key === pollLive.winnerKey)
+        : undefined;
       const timer =
         pollLive.status === "open" && pollLive.endsAt
           ? ` Cierra en ${Math.max(0, Math.round((pollLive.endsAt - Date.now()) / 1000))} s.`
@@ -5652,7 +5974,11 @@ function platformTagEl(platform, label) {
 
   async function loadInteractivity() {
     try {
-      const [poll, wheel, shop] = await Promise.all([api("/api/poll"), api("/api/wheel"), api("/api/rewards")]);
+      const [poll, wheel, shop] = await Promise.all([
+        api("/api/poll"),
+        api("/api/wheel"),
+        api("/api/rewards"),
+      ]);
       pollLive = poll.poll ?? null;
       wheelRows = Array.isArray(wheel.segments) ? wheel.segments.map((segment) => ({ ...segment })) : [];
       shopRewards = Array.isArray(shop.rewards) ? shop.rewards : [];
@@ -5706,7 +6032,9 @@ function platformTagEl(platform, label) {
       });
       const color = el("input");
       color.type = "color";
-      color.value = /^#[0-9a-fA-F]{6}$/.test(segment.color || "") ? segment.color : WHEEL_PALETTE[index % WHEEL_PALETTE.length];
+      color.value = /^#[0-9a-fA-F]{6}$/.test(segment.color || "")
+        ? segment.color
+        : WHEEL_PALETTE[index % WHEEL_PALETTE.length];
       color.addEventListener("input", () => {
         segment.color = color.value;
       });
@@ -5846,7 +6174,8 @@ function platformTagEl(platform, label) {
   function renderShop() {
     const host = $("reward-list");
     if (!host) return;
-    $("reward-count-badge").textContent = `${shopRewards.length} recompensa${shopRewards.length === 1 ? "" : "s"}`;
+    $("reward-count-badge").textContent =
+      `${shopRewards.length} recompensa${shopRewards.length === 1 ? "" : "s"}`;
     host.textContent = "";
     if (shopRewards.length === 0) {
       host.appendChild(el("p", "empty", "Sin recompensas todavía."));
@@ -5861,7 +6190,9 @@ function platformTagEl(platform, label) {
           reward.spinWheel ? "gira ruleta" : "",
           reward.enabled === false ? "oculta" : "",
         ].filter(Boolean);
-        main.appendChild(el("span", "reward-meta", bits.join(" · ") || "se canjea con !canjear por su título"));
+        main.appendChild(
+          el("span", "reward-meta", bits.join(" · ") || "se canjea con !canjear por su título"),
+        );
         row.appendChild(main);
         const actions = el("div", "card-actions");
         const test = el("button", "btn btn-small", "Probar");
@@ -5937,7 +6268,9 @@ function platformTagEl(platform, label) {
   async function saveRewardNow(event) {
     event.preventDefault();
     const id = $("reward-editing").value;
-    const command = String($("reward-command").value || "").trim().replace(/^!/, "");
+    const command = String($("reward-command").value || "")
+      .trim()
+      .replace(/^!/, "");
     const keyword = String($("reward-keyword").value || "").trim();
     const tts = String($("reward-tts").value || "").trim();
     const body = {
@@ -5991,7 +6324,8 @@ function platformTagEl(platform, label) {
         method: "POST",
         body: { userId: "dashboard", nickname: "Panel" },
       });
-      if (outcome.ok) toast(`Canje de prueba: -${outcome.redemption.cost} pts (quedan ${outcome.remaining}).`, "ok");
+      if (outcome.ok)
+        toast(`Canje de prueba: -${outcome.redemption.cost} pts (quedan ${outcome.remaining}).`, "ok");
       else toast(`No se pudo canjear: ${rewardReasonText(outcome)}.`, "error");
       await loadShopState();
     } catch (error) {

@@ -67,7 +67,9 @@ export const layer = (
   });
   // One engine instance, shared by the sessions and the router (layers are memoized by identity).
   // The engine sends webhook steps with the global fetch.
-  const engine = RuleEngine.layerWith(counters).pipe(Layer.provide(Layer.mergeAll(rules, FetchHttpClient.layer)));
+  const engine = RuleEngine.layerWith(counters).pipe(
+    Layer.provide(Layer.mergeAll(rules, FetchHttpClient.layer)),
+  );
   const sessionsBase = SessionManager.layer(options.sessions).pipe(
     Layer.provide(Layer.mergeAll(tiktok, engine, points)),
   );

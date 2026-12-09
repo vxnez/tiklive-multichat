@@ -18,7 +18,12 @@ import { readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { NativeUnavailableError, nativeBinaryPath, nativeErrorFrom, runNative } from "../native/nativeEngine.ts";
+import {
+  NativeUnavailableError,
+  nativeBinaryPath,
+  nativeErrorFrom,
+  runNative,
+} from "../native/nativeEngine.ts";
 
 /** Longer texts are refused: a live overlay should never read a wall of text. */
 export const MAX_TTS_TEXT = 600;
@@ -45,14 +50,7 @@ const DEFAULT_VOICES_DIR = vendorDir("voices");
 
 /** A TTS request was refused or Piper failed. `message` is safe to show the user. */
 export class TtsError extends Schema.TaggedError<TtsError>()("TtsError", {
-  reason: Schema.Literals([
-    "disabled",
-    "unknownVoice",
-    "textTooLong",
-    "emptyText",
-    "timeout",
-    "failed",
-  ]),
+  reason: Schema.Literals(["disabled", "unknownVoice", "textTooLong", "emptyText", "timeout", "failed"]),
   message: Schema.String,
 }) {}
 
@@ -143,9 +141,7 @@ const readVoiceConfig = async (configPath: string): Promise<VoiceConfig> => {
     if (typeof parsed !== "object" || parsed === null) return {};
     const root = parsed as Record<string, unknown>;
     const audio =
-      typeof root.audio === "object" && root.audio !== null
-        ? (root.audio as Record<string, unknown>)
-        : {};
+      typeof root.audio === "object" && root.audio !== null ? (root.audio as Record<string, unknown>) : {};
     const language =
       typeof root.language === "object" && root.language !== null
         ? (root.language as Record<string, unknown>)
@@ -297,13 +293,10 @@ const runPiperNative = async (
 };
 
 const make = (options: PiperOptions) => {
-  const piperDir =
-    options.piperDir ?? process.env.TIKLIVE_PIPER_DIR?.trim() ?? DEFAULT_PIPER_DIR;
+  const piperDir = options.piperDir ?? process.env.TIKLIVE_PIPER_DIR?.trim() ?? DEFAULT_PIPER_DIR;
   const voicesDirs =
     options.voicesDirs ??
-    (process.env.TIKLIVE_VOICES_DIR?.trim()
-      ? [process.env.TIKLIVE_VOICES_DIR.trim()]
-      : [DEFAULT_VOICES_DIR]);
+    (process.env.TIKLIVE_VOICES_DIR?.trim() ? [process.env.TIKLIVE_VOICES_DIR.trim()] : [DEFAULT_VOICES_DIR]);
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const binary = join(piperDir, process.platform === "win32" ? "piper.exe" : "piper");
   const espeakData = join(piperDir, "espeak-ng-data");
@@ -311,15 +304,13 @@ const make = (options: PiperOptions) => {
   const available = () => existsSync(binary) && existsSync(espeakData);
 
   const status = Effect.promise(async (): Promise<PiperStatus> => {
-    const voices = (await scanVoices(voicesDirs)).map(
-      ({ id, name, language, sampleRate, quality }) => ({
-        id,
-        name,
-        language,
-        sampleRate,
-        quality,
-      }),
-    );
+    const voices = (await scanVoices(voicesDirs)).map(({ id, name, language, sampleRate, quality }) => ({
+      id,
+      name,
+      language,
+      sampleRate,
+      quality,
+    }));
     return available()
       ? { available: true, voices }
       : {
@@ -348,9 +339,7 @@ const make = (options: PiperOptions) => {
         .trim();
       if (!clean) return yield* Effect.fail(ttsError("emptyText", "There is no text to speak."));
       if ([...clean].length > MAX_TTS_TEXT) {
-        return yield* Effect.fail(
-          ttsError("textTooLong", `Text is over ${MAX_TTS_TEXT} characters.`),
-        );
+        return yield* Effect.fail(ttsError("textTooLong", `Text is over ${MAX_TTS_TEXT} characters.`));
       }
 
       const located = (yield* Effect.promise(() => scanVoices(voicesDirs))).find(
@@ -399,13 +388,11 @@ const make = (options: PiperOptions) => {
             await rm(outputPath, { force: true }).catch(() => undefined);
           }
         },
-        catch: (cause) =>
-          cause instanceof TtsError ? cause : ttsError("failed", describe(cause)),
+        catch: (cause) => (cause instanceof TtsError ? cause : ttsError("failed", describe(cause))),
       }).pipe(
         Effect.timeoutOrElse({
           duration: Duration.millis(timeoutMs),
-          orElse: () =>
-            Effect.fail(ttsError("timeout", "Piper took too long to generate the audio.")),
+          orElse: () => Effect.fail(ttsError("timeout", "Piper took too long to generate the audio.")),
         }),
       );
     });

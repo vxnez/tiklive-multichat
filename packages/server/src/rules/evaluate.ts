@@ -326,8 +326,7 @@ export const renderSteps = (
   event: LiveEvent,
   extra: Vars = {},
   counters?: CounterDriver,
-): ReadonlyArray<RuleStep> =>
-  renderRule(rule, event, extra, counters).steps;
+): ReadonlyArray<RuleStep> => renderRule(rule, event, extra, counters).steps;
 
 /** Follows the streamer. Friends (mutual follows) count too. */
 const followsStreamer = (user: LiveUser): boolean =>
@@ -503,7 +502,8 @@ export const evaluate = (
     const trigger = rule.trigger;
 
     if (trigger.type === "likes") {
-      if (event.type === "like") firings.push(...likeFirings(rule, trigger.every, event, state, now, extra, counters));
+      if (event.type === "like")
+        firings.push(...likeFirings(rule, trigger.every, event, state, now, extra, counters));
       continue;
     }
 

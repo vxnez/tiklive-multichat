@@ -2,13 +2,7 @@
  * Maps the original TikTok `LiveEvent` union into the shared chat model while
  * preserving the full original event in `source`.
  */
-import type {
-  LiveEvent,
-  LiveUser,
-  UnifiedBadge,
-  UnifiedEvent,
-  UnifiedUser,
-} from "@tiklive/contracts";
+import type { LiveEvent, LiveUser, UnifiedBadge, UnifiedEvent, UnifiedUser } from "@tiklive/contracts";
 
 function badgesOf(user: LiveUser): ReadonlyArray<UnifiedBadge> {
   const badges: Array<UnifiedBadge> = [];

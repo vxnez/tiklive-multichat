@@ -24,31 +24,31 @@ const EMOJI_SEQUENCE = new RegExp(EMOJI, "gu");
  * lowercase counterparts so the name reads in the same case it was written.
  */
 const SMALL_CAPITALS: Readonly<Record<string, string>> = {
-  "ᴀ": "a",
-  "ʙ": "b",
-  "ᴄ": "c",
-  "ᴅ": "d",
-  "ᴇ": "e",
-  "ꜰ": "f",
-  "ɢ": "g",
-  "ʜ": "h",
-  "ɪ": "i",
-  "ᴊ": "j",
-  "ᴋ": "k",
-  "ʟ": "l",
-  "ᴍ": "m",
-  "ɴ": "n",
-  "ᴏ": "o",
-  "ᴘ": "p",
-  "ꞯ": "q",
-  "ʀ": "r",
-  "ꜱ": "s",
-  "ᴛ": "t",
-  "ᴜ": "u",
-  "ᴠ": "v",
-  "ᴡ": "w",
-  "ʏ": "y",
-  "ᴢ": "z",
+  ᴀ: "a",
+  ʙ: "b",
+  ᴄ: "c",
+  ᴅ: "d",
+  ᴇ: "e",
+  ꜰ: "f",
+  ɢ: "g",
+  ʜ: "h",
+  ɪ: "i",
+  ᴊ: "j",
+  ᴋ: "k",
+  ʟ: "l",
+  ᴍ: "m",
+  ɴ: "n",
+  ᴏ: "o",
+  ᴘ: "p",
+  ꞯ: "q",
+  ʀ: "r",
+  ꜱ: "s",
+  ᴛ: "t",
+  ᴜ: "u",
+  ᴠ: "v",
+  ᴡ: "w",
+  ʏ: "y",
+  ᴢ: "z",
 };
 
 const SMALL_CAPITAL_ANY = new RegExp(`[${Object.keys(SMALL_CAPITALS).join("")}]`, "gu");
@@ -140,9 +140,7 @@ export const sanitizeTtsMentions = (text: string): string => {
  * sender's nickname and any `@mention` inside it.
  */
 export const sanitizeTtsMessage = (text: string): string =>
-  collapse(
-    (sanitizeTtsMentions(text).replace(DECORATIVE_ASCII, " ").match(MESSAGE_CHARS) ?? []).join(""),
-  )
+  collapse((sanitizeTtsMentions(text).replace(DECORATIVE_ASCII, " ").match(MESSAGE_CHARS) ?? []).join(""))
     .replace(/([.,!?;:])\1+/gu, "$1")
     .replace(/¿{2,}/gu, "¿")
     .replace(/¡{2,}/gu, "¡");

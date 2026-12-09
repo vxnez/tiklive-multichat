@@ -112,7 +112,8 @@ export class MultichatHub {
       if (index < 0) this.#events.push(event);
       else this.#events.splice(index, 0, event);
     }
-    if (this.#events.length > this.#maxHistory) this.#events.splice(0, this.#events.length - this.#maxHistory);
+    if (this.#events.length > this.#maxHistory)
+      this.#events.splice(0, this.#events.length - this.#maxHistory);
     this.#pending.push(event);
     this.#scheduleFlush();
     return true;

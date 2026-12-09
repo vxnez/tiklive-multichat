@@ -4,11 +4,7 @@
  */
 import type { PlatformStatus, UnifiedChatEvent } from "@tiklive/contracts";
 import { describe, expect, it } from "@effect/vitest";
-import {
-  parseIrcLine,
-  parseTwitchPrivmsg,
-  TwitchChatIrc,
-} from "./TwitchChatIrc.ts";
+import { parseIrcLine, parseTwitchPrivmsg, TwitchChatIrc } from "./TwitchChatIrc.ts";
 import type { WebSocketLike } from "./TwitchClient.ts";
 
 class FakeSocket implements WebSocketLike {
@@ -99,9 +95,7 @@ describe("parseTwitchPrivmsg", () => {
     expect(message).toBeDefined();
     if (!message) return;
     expect(parseTwitchPrivmsg(message, "elsewhere")).toBeUndefined();
-    expect(
-      parseTwitchPrivmsg({ ...message, command: "NOTICE" }, "streamer"),
-    ).toBeUndefined();
+    expect(parseTwitchPrivmsg({ ...message, command: "NOTICE" }, "streamer")).toBeUndefined();
   });
 });
 

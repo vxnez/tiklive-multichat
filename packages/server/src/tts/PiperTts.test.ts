@@ -90,9 +90,7 @@ describe("PiperTts", () => {
         yield* Effect.promise(() => mkdir(voicesDir));
         yield* Effect.promise(() => writeFile(join(piperDir, "piper.exe"), ""));
         yield* Effect.promise(() => writeFile(join(voicesDir, "voice.onnx"), ""));
-        yield* Effect.promise(() =>
-          writeFile(join(voicesDir, "voice.onnx.json"), voiceConfig("voice")),
-        );
+        yield* Effect.promise(() => writeFile(join(voicesDir, "voice.onnx.json"), voiceConfig("voice")));
 
         const errors = yield* Effect.gen(function* () {
           const tts = yield* PiperTts;

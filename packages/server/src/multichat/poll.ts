@@ -99,10 +99,13 @@ export class PollManager {
     this.#poll = poll;
     this.#votes.clear();
     if (poll.endsAt !== undefined) {
-      this.#closeTimer = this.#setTimer(() => {
-        this.#closeTimer = undefined;
-        this.close();
-      }, Math.max(0, poll.endsAt - now));
+      this.#closeTimer = this.#setTimer(
+        () => {
+          this.#closeTimer = undefined;
+          this.close();
+        },
+        Math.max(0, poll.endsAt - now),
+      );
     }
     this.#broadcast(snapshot(poll));
     return snapshot(poll);
@@ -155,7 +158,10 @@ export class PollManager {
       const total = state.totalVotes;
       if (best !== undefined && best.votes > 0) {
         const percent = total > 0 ? Math.round((best.votes / total) * 100) : 0;
-        this.#announce(`Encuesta cerrada: "${best.label}" ganó con ${best.votes} de ${total} votos (${percent}%).`, poll.platform);
+        this.#announce(
+          `Encuesta cerrada: "${best.label}" ganó con ${best.votes} de ${total} votos (${percent}%).`,
+          poll.platform,
+        );
       } else {
         this.#announce("Encuesta cerrada sin votos.", poll.platform);
       }

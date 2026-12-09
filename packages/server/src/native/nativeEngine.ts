@@ -17,7 +17,8 @@ import { fileURLToPath } from "node:url";
 const MODULE_DIR = dirname(fileURLToPath(import.meta.url));
 // src/native lives under src/; bundled code lives under dist/. Both resolve to the
 // package root, whose parent chain reaches the repo/workspace root.
-const PACKAGE_ROOT = basename(MODULE_DIR) === "native" ? join(MODULE_DIR, "..", "..") : join(MODULE_DIR, "..");
+const PACKAGE_ROOT =
+  basename(MODULE_DIR) === "native" ? join(MODULE_DIR, "..", "..") : join(MODULE_DIR, "..");
 const REPO_ROOT = join(PACKAGE_ROOT, "..", "..");
 const NATIVE_EXE = process.platform === "win32" ? "tiklive-native.exe" : "tiklive-native";
 // Packaged installs (Tauri `externalBin`) put the native binary next to the standalone
@@ -123,7 +124,9 @@ export const runNative = (
       if (stderr.length < 8192) stderr += chunk;
     });
     child.on("error", (cause) =>
-      settle(() => reject(new NativeUnavailableError(cause instanceof Error ? cause.message : String(cause)))),
+      settle(() =>
+        reject(new NativeUnavailableError(cause instanceof Error ? cause.message : String(cause))),
+      ),
     );
     child.on("close", (code) => settle(() => resolve({ code: code ?? -1, stdout, stderr })));
 
@@ -145,7 +148,8 @@ export const nativeErrorFrom = (result: NativeRunResult, fallback: string): stri
 export const nativeTempPath = (prefix: string, extension: string): string =>
   join(tmpdir(), `tiklive-${prefix}-${randomUUID()}.${extension}`);
 
-export const readFileBytes = async (path: string): Promise<Uint8Array> => new Uint8Array(await readFile(path));
+export const readFileBytes = async (path: string): Promise<Uint8Array> =>
+  new Uint8Array(await readFile(path));
 
 // ---- TLNB bundle container (mirror of crates/tiklive-native/src/bundle.rs) ----
 
@@ -186,7 +190,9 @@ export const encodeBundle = (entries: ReadonlyArray<BundleEntry>): Uint8Array<Ar
 export const decodeBundle = (bytes: Uint8Array): Array<BundleEntry> => {
   if (bytes.length < 12) throw new Error("Paquete TLNB demasiado corto.");
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const magic = String.fromCharCode(...new Uint8Array(view.buffer.slice(view.byteOffset, view.byteOffset + 4)));
+  const magic = String.fromCharCode(
+    ...new Uint8Array(view.buffer.slice(view.byteOffset, view.byteOffset + 4)),
+  );
   if (magic !== BUNDLE_MAGIC) throw new Error("Paquete TLNB inválido.");
   const version = view.getUint32(4, true);
   if (version !== BUNDLE_VERSION) throw new Error(`Versión de paquete TLNB no soportada: ${version}.`);

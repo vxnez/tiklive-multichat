@@ -7,12 +7,7 @@
  * YouTube itself asks for (`timeoutMs`). No browser, no cookies, no signing.
  * Failures are reported through the connector status only.
  */
-import type {
-  PlatformStatus,
-  UnifiedBadge,
-  UnifiedEvent,
-  UnifiedUser,
-} from "@tiklive/contracts";
+import type { PlatformStatus, UnifiedBadge, UnifiedEvent, UnifiedUser } from "@tiklive/contracts";
 
 const USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -42,7 +37,9 @@ export const resolveYouTubeTarget = (source: string): YouTubeTarget | undefined 
   if (!value) return undefined;
   const idMatch = value.match(/(?:v=|youtu\.be\/|\/live\/|\/shorts\/|\/live_chat\?v=)([A-Za-z0-9_-]{11})/);
   if (idMatch?.[1]) return { videoId: idMatch[1] };
-  const handleMatch = value.match(/^(?:https?:\/\/)?(?:www\.)?youtube\.com\/(@[A-Za-z0-9._-]{2,64})(?:\/live)?\/?$/);
+  const handleMatch = value.match(
+    /^(?:https?:\/\/)?(?:www\.)?youtube\.com\/(@[A-Za-z0-9._-]{2,64})(?:\/live)?\/?$/,
+  );
   if (handleMatch?.[1]) return { handle: handleMatch[1] };
   const bareHandle = value.match(/^@([A-Za-z0-9._-]{2,64})$/);
   if (bareHandle?.[1]) return { handle: `@${bareHandle[1]}` };
@@ -76,9 +73,7 @@ const ytText = (value: unknown): string => {
   const simple = str(record.simpleText);
   if (simple) return simple;
   if (Array.isArray(record.runs)) {
-    return record.runs
-      .map((run) => str(asRecord(run)?.text) ?? "")
-      .join("");
+    return record.runs.map((run) => str(asRecord(run)?.text) ?? "").join("");
   }
   return "";
 };
@@ -96,7 +91,8 @@ const ytBadges = (renderer: Record<string, unknown>): UnifiedBadge[] => {
     else if (serialized.includes("OWNER")) badges.push({ setId: "broadcaster", id: "1", label: "Canal" });
     else if (serialized.includes("MEMBER") || serialized.includes("MEMBERSHIP")) {
       badges.push({ setId: "member", id: "1", label: "Miembro" });
-    } else if (serialized.includes("VERIFIED")) badges.push({ setId: "verified", id: "1", label: "Verificado" });
+    } else if (serialized.includes("VERIFIED"))
+      badges.push({ setId: "verified", id: "1", label: "Verificado" });
     else badges.push({ setId: "youtube", id: "badge", label: "YouTube" });
   }
   return badges;
@@ -250,7 +246,11 @@ export const buildYouTubeEvent = (
         streaking: false,
       },
       ...(text ? { recipient: { displayName: name } } : {}),
-      source: { transport: "innertube", renderer: sticker ? "liveChatPaidStickerRenderer" : "liveChatPaidMessageRenderer", raw: item },
+      source: {
+        transport: "innertube",
+        renderer: sticker ? "liveChatPaidStickerRenderer" : "liveChatPaidMessageRenderer",
+        raw: item,
+      },
       metadata: { transport: "innertube", messageType: sticker ? "superSticker" : "superChat" },
     };
   }
@@ -462,11 +462,14 @@ export class YouTubeConnector {
       return;
     }
     try {
-      const response = await this.#fetchFn(`https://www.youtube.com/youtubei/v1/live_chat/get_live_chat?key=${this.#apiKey}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "User-Agent": USER_AGENT },
-        body: JSON.stringify({ context: INNERTUBE_CONTEXT, continuation: this.#continuation }),
-      });
+      const response = await this.#fetchFn(
+        `https://www.youtube.com/youtubei/v1/live_chat/get_live_chat?key=${this.#apiKey}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "User-Agent": USER_AGENT },
+          body: JSON.stringify({ context: INNERTUBE_CONTEXT, continuation: this.#continuation }),
+        },
+      );
       if (generation !== this.#generation || this.#disposed) return;
       if (response.status === 404 || response.status === 410) {
         this.#scheduleReconnect("El chat en vivo de YouTube expiró; reabriendo la sesión");

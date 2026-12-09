@@ -97,7 +97,9 @@ export interface MultichatOptions {
 export interface MultichatServiceShape {
   readonly hub: MultichatHub;
   readonly getSettings: Effect.Effect<MultichatSettings>;
-  readonly saveTwitchSettings: (request: SaveTwitchSettingsRequest) => Effect.Effect<MultichatSettings, Error>;
+  readonly saveTwitchSettings: (
+    request: SaveTwitchSettingsRequest,
+  ) => Effect.Effect<MultichatSettings, Error>;
   readonly saveChatSettings: (request: SaveChatSettingsRequest) => Effect.Effect<MultichatSettings, Error>;
   readonly saveObsSettings: (request: SaveObsSettingsRequest) => Effect.Effect<MultichatSettings, Error>;
   readonly saveTtsSettings: (request: SaveTtsSettingsRequest) => Effect.Effect<MultichatSettings, Error>;
@@ -108,9 +110,7 @@ export interface MultichatServiceShape {
   readonly ttsControl: (action: TtsControlAction) => Effect.Effect<TtsQueueState>;
   readonly ttsState: TtsQueueState;
   readonly getSoundboard: Effect.Effect<ReadonlyArray<SoundboardPad>>;
-  readonly saveSoundboardPad: (
-    request: SaveSoundboardPadRequest,
-  ) => Effect.Effect<SoundboardPad, Error>;
+  readonly saveSoundboardPad: (request: SaveSoundboardPadRequest) => Effect.Effect<SoundboardPad, Error>;
   readonly removeSoundboardPad: (id: string) => Effect.Effect<boolean, Error>;
   /** Current poll state (open or last closed), or null when cleared. */
   readonly getPoll: Effect.Effect<PollState | null>;
@@ -182,7 +182,10 @@ export class MultichatService extends Context.Service<MultichatService, Multicha
 
 /** Runs an async adapter call and normalizes thrown values into Error. */
 const attempt = <A>(run: () => Promise<A>): Effect.Effect<A, Error> =>
-  Effect.tryPromise({ try: run, catch: (cause) => (cause instanceof Error ? cause : new Error(String(cause))) });
+  Effect.tryPromise({
+    try: run,
+    catch: (cause) => (cause instanceof Error ? cause : new Error(String(cause))),
+  });
 
 /** Runs a synchronous call that may throw, normalizing the failure into Error. */
 const attemptSync = <A>(run: () => A): Effect.Effect<A, Error> =>
@@ -244,8 +247,14 @@ const templates = (event: UnifiedEvent): Record<string, string> => {
           : event.type === "raid"
             ? String(event.viewers)
             : "1";
-  const coins = event.type === "gift" ? String(event.gift.totalCoins) : event.type === "bits" ? String(event.bits) : "0";
-  const months = event.type === "subscribe" ? String(event.months ?? 1) : event.type === "resubscribe" ? String(event.months) : "0";
+  const coins =
+    event.type === "gift" ? String(event.gift.totalCoins) : event.type === "bits" ? String(event.bits) : "0";
+  const months =
+    event.type === "subscribe"
+      ? String(event.months ?? 1)
+      : event.type === "resubscribe"
+        ? String(event.months)
+        : "0";
   const text = keywordOf(event);
   // Command arguments: when the message starts with `!word`, `{args}` is the rest of the text.
   const tokens = text.trim() ? text.trim().split(/\s+/) : [];
@@ -455,15 +464,16 @@ export const make = (options: MultichatOptions = {}) =>
      * through the anti-spam queue (when enabled), which emits them one by one as
      * it drains, so the overlays never have to hold the whole chat backlog.
      */
-    const emitVisible = (action: MultichatAction, visible: ReadonlyArray<RuleStep>, event: UnifiedEvent): void => {
+    const emitVisible = (
+      action: MultichatAction,
+      visible: ReadonlyArray<RuleStep>,
+      event: UnifiedEvent,
+    ): void => {
       // A speak step only reads chat-like text. If Spanish-only is on and the
       // comment is clearly English, keep the visual/other steps but skip TTS.
       const comment = keywordOf(event);
-      const skipSpeech =
-        settings.ttsOnlySpanish && comment.trim().length > 0 && !isMostlySpanish(comment);
-      const speakSteps = skipSpeech
-        ? []
-        : visible.filter((step): step is SpeakStep => step.kind === "speak");
+      const skipSpeech = settings.ttsOnlySpanish && comment.trim().length > 0 && !isMostlySpanish(comment);
+      const speakSteps = skipSpeech ? [] : visible.filter((step): step is SpeakStep => step.kind === "speak");
       const immediate = visible.filter((step) => step.kind !== "speak");
       if (immediate.length > 0) hub.emitAction({ ...action, steps: immediate });
       if (speakSteps.length === 0) return;
@@ -594,7 +604,13 @@ export const make = (options: MultichatOptions = {}) =>
       }
       const url = pad.url ?? "";
       if (url === "") return;
-      hub.emitSoundboard({ type: "soundboard.play", padId: pad.id, label: pad.label, url, volume: pad.volume });
+      hub.emitSoundboard({
+        type: "soundboard.play",
+        padId: pad.id,
+        label: pad.label,
+        url,
+        volume: pad.volume,
+      });
     };
 
     /** Redeems a reward and applies its effects and announcements. Returns the outcome. */
@@ -617,7 +633,14 @@ export const make = (options: MultichatOptions = {}) =>
                   : undefined;
           if (reply !== undefined) {
             const stamp = options.now?.() ?? Date.now();
-            addSystemEvent(`redeem-fail:${reward.id}:${user.id}:${stamp}`, platform, "redeem-result", reply, "rewards", "Tienda");
+            addSystemEvent(
+              `redeem-fail:${reward.id}:${user.id}:${stamp}`,
+              platform,
+              "redeem-result",
+              reply,
+              "rewards",
+              "Tienda",
+            );
           }
           return outcome;
         }
@@ -654,9 +677,12 @@ export const make = (options: MultichatOptions = {}) =>
       if (event.platform !== "tiktok") return Effect.void;
       const reward = rewardManager.matchChat(event.message.text);
       if (reward === undefined) return Effect.void;
-      return redeemAndAnnounce(reward, { id: userId, nickname: user.displayName }, "chat", event.platform).pipe(
-        Effect.ignore,
-      );
+      return redeemAndAnnounce(
+        reward,
+        { id: userId, nickname: user.displayName },
+        "chat",
+        event.platform,
+      ).pipe(Effect.ignore);
     };
 
     const evaluateRules = (
@@ -688,9 +714,17 @@ export const make = (options: MultichatOptions = {}) =>
         if (supported !== undefined && !supported.includes(event.platform)) continue;
         // `subscribe` is emitted by several platforms with different semantics. Never let an
         // empty platform list make that rule run everywhere.
-        if (EVENT_COMPATIBILITY.get(event.type) === "both-specific" && !rule.platforms.includes(event.platform)) continue;
+        if (
+          EVENT_COMPATIBILITY.get(event.type) === "both-specific" &&
+          !rule.platforms.includes(event.platform)
+        )
+          continue;
         if (trigger.moderatorsOnly === true && event.user?.isModerator !== true) continue;
-        if (rule.allowedRoles !== undefined && rule.allowedRoles.length > 0 && !rule.allowedRoles.includes("everyone")) {
+        if (
+          rule.allowedRoles !== undefined &&
+          rule.allowedRoles.length > 0 &&
+          !rule.allowedRoles.includes("everyone")
+        ) {
           // Role filter: the viewer must match ANY of the listed roles. "follower" only when the
           // platform reports it (Twitch anonymous chat doesn't).
           const user = event.user;
@@ -717,22 +751,38 @@ export const make = (options: MultichatOptions = {}) =>
           if (first !== wanted) continue;
         }
         if (trigger.minLength !== undefined && text.length < trigger.minLength) continue;
-        if (trigger.maxLength !== undefined && trigger.maxLength > 0 && text.length > trigger.maxLength) continue;
+        if (trigger.maxLength !== undefined && trigger.maxLength > 0 && text.length > trigger.maxLength)
+          continue;
         const words = text.trim() ? text.trim().split(/\s+/).length : 0;
         if (trigger.minWords !== undefined && words < trigger.minWords) continue;
         if (trigger.maxWords !== undefined && trigger.maxWords > 0 && words > trigger.maxWords) continue;
         if (trigger.minAmount !== undefined && amountOf(event) < trigger.minAmount) continue;
-        if (trigger.maxAmount !== undefined && trigger.maxAmount > 0 && amountOf(event) > trigger.maxAmount) continue;
+        if (trigger.maxAmount !== undefined && trigger.maxAmount > 0 && amountOf(event) > trigger.maxAmount)
+          continue;
         if (trigger.minCount !== undefined) {
-          const count = event.type === "gift" ? event.gift.count : event.type === "giftSubscribe" ? event.count : undefined;
+          const count =
+            event.type === "gift"
+              ? event.gift.count
+              : event.type === "giftSubscribe"
+                ? event.count
+                : undefined;
           if (count === undefined || count < trigger.minCount) continue;
         }
         if (trigger.maxCount !== undefined && trigger.maxCount > 0) {
-          const count = event.type === "gift" ? event.gift.count : event.type === "giftSubscribe" ? event.count : undefined;
+          const count =
+            event.type === "gift"
+              ? event.gift.count
+              : event.type === "giftSubscribe"
+                ? event.count
+                : undefined;
           if (count === undefined || count > trigger.maxCount) continue;
         }
         if (trigger.giftName && trigger.giftName.length > 0) {
-          if (event.type !== "gift" || !event.gift.name.toLowerCase().includes(trigger.giftName.toLowerCase())) continue;
+          if (
+            event.type !== "gift" ||
+            !event.gift.name.toLowerCase().includes(trigger.giftName.toLowerCase())
+          )
+            continue;
         }
         if (trigger.username && trigger.username.length > 0) {
           const wanted = trigger.username.replace(/^@/, "").toLowerCase();
@@ -753,7 +803,11 @@ export const make = (options: MultichatOptions = {}) =>
           ruleUsers.set(`${rule.id}:${userKey}`, now);
         }
         // Simulate and the Test button preview counters on a scratch copy: nothing is persisted.
-        const action = renderRule(rule, event, simulate ? scratchDriver(counters.all()).driver : counters.driver);
+        const action = renderRule(
+          rule,
+          event,
+          simulate ? scratchDriver(counters.all()).driver : counters.driver,
+        );
         if (!simulate) {
           for (const step of action.steps) {
             if (step.kind === "obsScene" && obs?.isConnected) {
@@ -777,7 +831,9 @@ export const make = (options: MultichatOptions = {}) =>
               const timer = setTimeout(() => controller.abort(), 5000);
               void fetch(step.url, {
                 method: step.method ?? "POST",
-                ...(step.body ? { body: step.body } : { body: JSON.stringify({ action: action.ruleName, event: action.eventId }) }),
+                ...(step.body
+                  ? { body: step.body }
+                  : { body: JSON.stringify({ action: action.ruleName, event: action.eventId }) }),
                 signal: controller.signal,
               })
                 .catch(() => undefined)
@@ -847,19 +903,13 @@ export const make = (options: MultichatOptions = {}) =>
     };
 
     const startTwitchIrc = () => {
-      if (
-        twitchIrc ||
-        twitch?.isConnected === true ||
-        !settings.twitch.enabled ||
-        !settings.twitch.channel
-      ) {
+      if (twitchIrc || twitch?.isConnected === true || !settings.twitch.enabled || !settings.twitch.channel) {
         return;
       }
       const irc = new TwitchChatIrc({
         channel: settings.twitch.channel,
         onEvent: twitchEventHandler,
-        onStatus: (status) =>
-          hub.patchPlatform("twitch", { ...status, error: status.error }),
+        onStatus: (status) => hub.patchPlatform("twitch", { ...status, error: status.error }),
       });
       twitchIrc = irc;
       irc.connect();
@@ -1101,7 +1151,12 @@ export const make = (options: MultichatOptions = {}) =>
       let event: UnifiedEvent;
       switch (request.type) {
         case "chat":
-          event = { ...base, type: "chat", user: simulatedUser, message: { text, fragments: [{ type: "text", text }] } };
+          event = {
+            ...base,
+            type: "chat",
+            user: simulatedUser,
+            message: { text, fragments: [{ type: "text", text }] },
+          };
           break;
         case "chatDelete":
           event = { ...base, type: "chatDelete", messageIds: [], userIds: [] };
@@ -1137,7 +1192,13 @@ export const make = (options: MultichatOptions = {}) =>
           event = { ...base, type: "join", user: simulatedUser };
           break;
         case "subscribe":
-          event = { ...base, type: "subscribe", user: simulatedUser, ...(request.tier ? { tier: request.tier } : {}), months };
+          event = {
+            ...base,
+            type: "subscribe",
+            user: simulatedUser,
+            ...(request.tier ? { tier: request.tier } : {}),
+            months,
+          };
           break;
         case "resubscribe":
           event = {
@@ -1162,7 +1223,13 @@ export const make = (options: MultichatOptions = {}) =>
           };
           break;
         case "bits":
-          event = { ...base, type: "bits", user: simulatedUser, bits: request.bits ?? 100, ...(text ? { message: text } : {}) };
+          event = {
+            ...base,
+            type: "bits",
+            user: simulatedUser,
+            bits: request.bits ?? 100,
+            ...(text ? { message: text } : {}),
+          };
           break;
         case "raid":
           event = { ...base, type: "raid", user: simulatedUser, viewers: request.viewers ?? 10 };
@@ -1325,7 +1392,10 @@ export const make = (options: MultichatOptions = {}) =>
       getWheel: Effect.sync(() => wheelManager.segments),
       saveWheel: (request) => attempt(() => wheelManager.save(request)),
       spinWheel: (platform) => attemptSync(() => wheelManager.spin(platform)),
-      getRewardShop: Effect.sync(() => ({ rewards: [...rewardStore.rewards], history: [...rewardStore.history] })),
+      getRewardShop: Effect.sync(() => ({
+        rewards: [...rewardStore.rewards],
+        history: [...rewardStore.history],
+      })),
       saveReward: (request) => attempt(() => rewardStore.upsert(request)),
       deleteReward: (id) => attempt(() => rewardStore.remove(id)),
       redeemReward: (id, user, source, platform) =>
@@ -1482,5 +1552,4 @@ export const make = (options: MultichatOptions = {}) =>
 
 type PlatformStatusPatch = Parameters<MultichatHub["patchPlatform"]>[1];
 
-export const layer = (options: MultichatOptions = {}) =>
-  Layer.effect(MultichatService, make(options));
+export const layer = (options: MultichatOptions = {}) => Layer.effect(MultichatService, make(options));

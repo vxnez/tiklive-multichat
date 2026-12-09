@@ -778,7 +778,10 @@ export const routes = (options: HttpOptions = {}) => {
         const body = Schema.decodeUnknownExit(CreatePollRequest)(parsed.value);
         if (body._tag === "Failure") {
           const problem = Exit.findErrorOption(body);
-          return jsonError(400, Option.isSome(problem) ? firstProblem(problem.value.message) : "Invalid poll");
+          return jsonError(
+            400,
+            Option.isSome(problem) ? firstProblem(problem.value.message) : "Invalid poll",
+          );
         }
         return yield* serviceResult(Effect.map(service.createPoll(body.value), (poll) => ({ poll })));
       }),
@@ -803,13 +806,17 @@ export const routes = (options: HttpOptions = {}) => {
       Effect.gen(function* () {
         const service = yield* MultichatService;
         if (request.method === "GET") return json({ segments: yield* service.getWheel });
-        if (request.method !== "PUT" && request.method !== "POST") return jsonError(405, "Method not allowed");
+        if (request.method !== "PUT" && request.method !== "POST")
+          return jsonError(405, "Method not allowed");
         const parsed = yield* readJson(request, 32 * 1024);
         if (!parsed.ok) return parsed.response;
         const body = Schema.decodeUnknownExit(SaveWheelRequest)(parsed.value);
         if (body._tag === "Failure") {
           const problem = Exit.findErrorOption(body);
-          return jsonError(400, Option.isSome(problem) ? firstProblem(problem.value.message) : "Invalid wheel");
+          return jsonError(
+            400,
+            Option.isSome(problem) ? firstProblem(problem.value.message) : "Invalid wheel",
+          );
         }
         return yield* serviceResult(Effect.map(service.saveWheel(body.value), (segments) => ({ segments })));
       }),
@@ -838,13 +845,17 @@ export const routes = (options: HttpOptions = {}) => {
       Effect.gen(function* () {
         const service = yield* MultichatService;
         if (request.method === "GET") return json(yield* service.getRewardShop);
-        if (request.method !== "PUT" && request.method !== "POST") return jsonError(405, "Method not allowed");
+        if (request.method !== "PUT" && request.method !== "POST")
+          return jsonError(405, "Method not allowed");
         const parsed = yield* readJson(request, 16 * 1024);
         if (!parsed.ok) return parsed.response;
         const body = Schema.decodeUnknownExit(SaveRewardRequest)(parsed.value);
         if (body._tag === "Failure") {
           const problem = Exit.findErrorOption(body);
-          return jsonError(400, Option.isSome(problem) ? firstProblem(problem.value.message) : "Invalid reward");
+          return jsonError(
+            400,
+            Option.isSome(problem) ? firstProblem(problem.value.message) : "Invalid reward",
+          );
         }
         return yield* serviceResult(Effect.map(service.saveReward(body.value), (reward) => ({ reward })));
       }),
@@ -884,7 +895,9 @@ export const routes = (options: HttpOptions = {}) => {
           id: body.value.userId ?? "dashboard",
           nickname: body.value.nickname ?? "dashboard",
         };
-        return yield* serviceResult(Effect.map(service.redeemReward(id, user, "manual"), (outcome) => outcome));
+        return yield* serviceResult(
+          Effect.map(service.redeemReward(id, user, "manual"), (outcome) => outcome),
+        );
       }),
     ),
   );
@@ -1504,7 +1517,11 @@ export const routes = (options: HttpOptions = {}) => {
           parsed.value,
         );
         if (body._tag === "Failure") return jsonError(400, 'Body must be { action: "skip" | "clear" }');
-        service.hub.emitOverlayControl({ type: "overlay.control", target: "alerts", action: body.value.action });
+        service.hub.emitOverlayControl({
+          type: "overlay.control",
+          target: "alerts",
+          action: body.value.action,
+        });
         return json({ ok: true, action: body.value.action });
       }),
     ),
@@ -1544,7 +1561,11 @@ export const routes = (options: HttpOptions = {}) => {
             if (decoded._tag === "Failure") return jsonError(400, "Body must be {html, css, js} strings");
             const { html, css, js } = decoded.value;
             if (html.trim() === "") return jsonError(400, "The HTML must contain the overlay structure");
-            if (html.length > MAX_OVERLAY_PART || js.length > MAX_OVERLAY_PART || css.length > MAX_OVERLAY_CSS) {
+            if (
+              html.length > MAX_OVERLAY_PART ||
+              js.length > MAX_OVERLAY_PART ||
+              css.length > MAX_OVERLAY_CSS
+            ) {
               return jsonError(413, "Overlay source parts are too large");
             }
             return yield* writeOverride(dataDir, name, { html, css, js }).pipe(
@@ -1831,7 +1852,11 @@ export const routes = (options: HttpOptions = {}) => {
             statusPending = false;
           };
 
-          const subscribe = (types?: ReadonlyArray<string>, platforms?: ReadonlyArray<string>, replay = true) => {
+          const subscribe = (
+            types?: ReadonlyArray<string>,
+            platforms?: ReadonlyArray<string>,
+            replay = true,
+          ) => {
             clearSubscription();
             const typeSet = types && types.length > 0 ? new Set(types) : undefined;
             const platformSet = platforms && platforms.length > 0 ? new Set(platforms) : undefined;
@@ -1907,7 +1932,11 @@ export const routes = (options: HttpOptions = {}) => {
               try {
                 parsed = JSON.parse(text);
               } catch {
-                return yield* send({ type: "error", code: "invalid_message", message: "Messages must be JSON" });
+                return yield* send({
+                  type: "error",
+                  code: "invalid_message",
+                  message: "Messages must be JSON",
+                });
               }
               const decoded = Schema.decodeUnknownExit(MultichatClientMessage)(parsed);
               if (decoded._tag === "Failure") {

@@ -6,19 +6,19 @@ on:
       - canary
       - main
     tags:
-      - 'v*'
-      - 'canary-*'
+      - "v*"
+      - "canary-*"
   workflow_dispatch:
     inputs:
       channel:
-        description: 'Channel to build for'
+        description: "Channel to build for"
         type: choice
         options:
           - canary
           - main
         required: true
       publish_release:
-        description: 'Build installers and publish a GitHub Release (heavy)'
+        description: "Build installers and publish a GitHub Release (heavy)"
         type: boolean
         default: false
 
@@ -27,9 +27,9 @@ permissions:
   packages: write
 
 env:
-  NODE_VERSION: '22'
-  BUN_VERSION: '1.4.3'
-  RUST_VERSION: '1.82'
+  NODE_VERSION: "22"
+  BUN_VERSION: "1.4.3"
+  RUST_VERSION: "1.82"
 
 jobs:
   # Always-on, lightweight CI. Runs on every push to canary/main and on release tags,

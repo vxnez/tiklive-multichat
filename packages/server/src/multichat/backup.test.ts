@@ -3,7 +3,15 @@
  * with hot store reload. Runs on real temp directories; never touches network.
  */
 import { afterAll, describe, expect, it } from "@effect/vitest";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -184,13 +192,22 @@ describe("importBackupZip", () => {
     mkdirSync(join(dir, "multichat"), { recursive: true });
     writeFileSync(
       join(dir, "multichat", "settings.json"),
-      JSON.stringify({ version: 1, twitch: { enabled: true, clientId: "", channel: "original", autoConnect: false } }),
+      JSON.stringify({
+        version: 1,
+        twitch: { enabled: true, clientId: "", channel: "original", autoConnect: false },
+      }),
     );
     const store = await MultichatSettingsStore.load(dir);
     expect(store.value.twitch.channel).toBe("original");
 
     const zip = zipOf([
-      ["multichat/settings.json", JSON.stringify({ version: 1, twitch: { enabled: true, clientId: "", channel: "restaurado", autoConnect: true } })],
+      [
+        "multichat/settings.json",
+        JSON.stringify({
+          version: 1,
+          twitch: { enabled: true, clientId: "", channel: "restaurado", autoConnect: true },
+        }),
+      ],
       ["rules.json", JSON.stringify({ version: 1, rules: [] })],
     ]);
     const result = await importBackupZip(dir, zip, new Date(Date.UTC(2026, 11, 7)));
@@ -202,11 +219,13 @@ describe("importBackupZip", () => {
 
     // Safety snapshot of the previous state lives under .backup-pre-import.
     expect(existsSync(result.snapshot)).toBe(true);
-    expect(result.snapshot).toContain(join(".backup-pre-import", "tiklive-pre-import-2026-12-07T00-00-00-000Z.zip"));
-    const snapshotEntries = decodeZip(new Uint8Array(readFileSync(result.snapshot)));
-    expect(new TextDecoder().decode(snapshotEntries.get("multichat/settings.json") ?? new Uint8Array())).toContain(
-      "original",
+    expect(result.snapshot).toContain(
+      join(".backup-pre-import", "tiklive-pre-import-2026-12-07T00-00-00-000Z.zip"),
     );
+    const snapshotEntries = decodeZip(new Uint8Array(readFileSync(result.snapshot)));
+    expect(
+      new TextDecoder().decode(snapshotEntries.get("multichat/settings.json") ?? new Uint8Array()),
+    ).toContain("original");
 
     // The live store reloads the restored content without a restart.
     await store.reload();
@@ -247,7 +266,10 @@ describe("importBackupZip", () => {
       importBackupZip(dir, encodeZip([{ name: "rules.json", data: encoder.encode("{}") }])),
     ).rejects.toThrow(/manifest\.json/);
     await expect(
-      importBackupZip(dir, encodeZip([{ name: "manifest.json", data: encoder.encode(manifestJson({ app: "otro" })) }])),
+      importBackupZip(
+        dir,
+        encodeZip([{ name: "manifest.json", data: encoder.encode(manifestJson({ app: "otro" })) }]),
+      ),
     ).rejects.toThrow(/no es un respaldo de tiklive/);
     await expect(
       importBackupZip(

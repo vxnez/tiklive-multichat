@@ -45,7 +45,12 @@ const PAGE_HTML =
   'window["ytInitialPlayerResponse"] = {"key":"x"}; var y = {"INNERTUBE_API_KEY":"AIza-TEST-KEY_9"};' +
   ' {"continuation":"CONT-INICIAL-0123456789"}';
 
-const textItem = (id: string, name: string, message: string, extra: Record<string, unknown> = {}): unknown => ({
+const textItem = (
+  id: string,
+  name: string,
+  message: string,
+  extra: Record<string, unknown> = {},
+): unknown => ({
   id,
   timestampUsec: "1730000000000000",
   author: { name: { simpleText: name } },
@@ -63,7 +68,9 @@ describe("resolveYouTubeTarget", () => {
       videoId: "abcdefghij1",
     });
     expect(resolveYouTubeTarget("https://youtu.be/abcdefghij1")).toEqual({ videoId: "abcdefghij1" });
-    expect(resolveYouTubeTarget("https://www.youtube.com/live/abcdefghij1")).toEqual({ videoId: "abcdefghij1" });
+    expect(resolveYouTubeTarget("https://www.youtube.com/live/abcdefghij1")).toEqual({
+      videoId: "abcdefghij1",
+    });
     expect(resolveYouTubeTarget("https://www.youtube.com/live_chat?v=abcdefghij1")).toEqual({
       videoId: "abcdefghij1",
     });
@@ -153,7 +160,9 @@ describe("buildYouTubeEvent", () => {
   });
 
   it("ignores renderers without a known message", () => {
-    expect(buildYouTubeEvent({ ...base, ...author, liveChatTickerPaidMessageItemRenderer: {} }, 1)).toBeUndefined();
+    expect(
+      buildYouTubeEvent({ ...base, ...author, liveChatTickerPaidMessageItemRenderer: {} }, 1),
+    ).toBeUndefined();
   });
 });
 

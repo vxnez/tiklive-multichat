@@ -232,7 +232,12 @@
         if (poll.status === "open" && poll.endsAt) {
           timerEl.textContent = fmtTime(poll.endsAt - Date.now());
         }
-        if (poll.status === "closed" && hideAfter > 0 && closedAt > 0 && Date.now() - closedAt >= hideAfter * 1000) {
+        if (
+          poll.status === "closed" &&
+          hideAfter > 0 &&
+          closedAt > 0 &&
+          Date.now() - closedAt >= hideAfter * 1000
+        ) {
           show(null);
         }
       }
@@ -270,7 +275,10 @@
 
       if (demo) {
         const QUESTIONS = [
-          { question: "¿Qué juego jugamos esta noche?", options: ["Valorant", "Minecraft", "Fortnite", "Just Chatting"] },
+          {
+            question: "¿Qué juego jugamos esta noche?",
+            options: ["Valorant", "Minecraft", "Fortnite", "Just Chatting"],
+          },
           { question: "¿Reweemos la VOD o estrenamos?", options: ["Reweemos", "Estrenamos"] },
         ];
         let round = 0;

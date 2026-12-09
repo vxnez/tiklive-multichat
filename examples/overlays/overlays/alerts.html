@@ -296,7 +296,8 @@
       window.addEventListener("message", (event) => {
         if (event.origin !== location.origin) return;
         const data = event.data;
-        if (data && data.source === "tiklive:overlay-control" && data.overlay === "alerts") handleControl(data.action);
+        if (data && data.source === "tiklive:overlay-control" && data.overlay === "alerts")
+          handleControl(data.action);
       });
 
       // ---- Which session to show ----
@@ -331,47 +332,47 @@
         const live = new TikLive({ username, events: ["gift", "follow", "subscribe", "share"] });
 
         live.on("gift", (e) => {
-        // Streakable gifts arrive repeatedly; alert once when the combo ends.
-        const total = Number(e.totalDiamonds) || 0;
-        if (e.streaking || total < minCoins) return;
-        const count = Number(e.repeatCount) || 0;
-        enqueue({
-          avatar: !e.giftImageUrl,
-          accent: "#ffd166",
-          image: e.giftImageUrl || e.user.profilePictureUrl,
-          title: [bold(nameOf(e.user)), ` envió ${count > 1 ? `${count}× ` : ""}${giftNameEs(e.giftName)}`],
-          sub: `${total.toLocaleString()} monedas`,
-        });
-      });
-      if (enabled("follows"))
-        live.on("follow", (e) =>
+          // Streakable gifts arrive repeatedly; alert once when the combo ends.
+          const total = Number(e.totalDiamonds) || 0;
+          if (e.streaking || total < minCoins) return;
+          const count = Number(e.repeatCount) || 0;
           enqueue({
-            avatar: true,
-            accent: "#7fdcff",
-            image: e.user.profilePictureUrl,
-            title: [bold(nameOf(e.user)), " te siguió"],
-          }),
-        );
-      if (enabled("subs"))
-        live.on("subscribe", (e) => {
-          const month = Number(e.subMonth) || 0;
-          enqueue({
-            avatar: true,
-            accent: "#ff7ad9",
-            image: e.user.profilePictureUrl,
-            title: [bold(nameOf(e.user)), " se suscribió"],
-            sub: month > 1 ? `${month} meses` : "",
+            avatar: !e.giftImageUrl,
+            accent: "#ffd166",
+            image: e.giftImageUrl || e.user.profilePictureUrl,
+            title: [bold(nameOf(e.user)), ` envió ${count > 1 ? `${count}× ` : ""}${giftNameEs(e.giftName)}`],
+            sub: `${total.toLocaleString()} monedas`,
           });
         });
-      if (enabled("shares"))
-        live.on("share", (e) =>
-          enqueue({
-            avatar: true,
-            accent: "#9dff9d",
-            image: e.user.profilePictureUrl,
-            title: [bold(nameOf(e.user)), " compartió la transmisión"],
-          }),
-        );
+        if (enabled("follows"))
+          live.on("follow", (e) =>
+            enqueue({
+              avatar: true,
+              accent: "#7fdcff",
+              image: e.user.profilePictureUrl,
+              title: [bold(nameOf(e.user)), " te siguió"],
+            }),
+          );
+        if (enabled("subs"))
+          live.on("subscribe", (e) => {
+            const month = Number(e.subMonth) || 0;
+            enqueue({
+              avatar: true,
+              accent: "#ff7ad9",
+              image: e.user.profilePictureUrl,
+              title: [bold(nameOf(e.user)), " se suscribió"],
+              sub: month > 1 ? `${month} meses` : "",
+            });
+          });
+        if (enabled("shares"))
+          live.on("share", (e) =>
+            enqueue({
+              avatar: true,
+              accent: "#9dff9d",
+              image: e.user.profilePictureUrl,
+              title: [bold(nameOf(e.user)), " compartió la transmisión"],
+            }),
+          );
       }
 
       // `?multichat=1` alerts from the shared /ws/multichat feed (any platform, including
@@ -405,7 +406,9 @@
             event.bits,
             event.viewers,
           ];
-          const fallback = parts.filter((part) => part !== undefined && part !== null && part !== "").join(":");
+          const fallback = parts
+            .filter((part) => part !== undefined && part !== null && part !== "")
+            .join(":");
           return fallback ? `generated:${fallback}` : "";
         };
         const seen = new Set();
@@ -423,40 +426,69 @@
           const id = eventId(event);
           if (!remember(id)) return;
           const timestamp = Number(event.timestamp);
-          if (Number.isFinite(timestamp) && timestamp > 0 && timestamp < Date.now() - REPLAY_WINDOW_MS) return;
+          if (Number.isFinite(timestamp) && timestamp > 0 && timestamp < Date.now() - REPLAY_WINDOW_MS)
+            return;
           const actor = user(event.gifter ?? event.user);
           if (event.type === "gift") {
             const gift = event.gift ?? {};
             const count = Number(gift.count ?? event.giftCount ?? event.repeatCount) || 0;
             const coinValue = Number(gift.coins ?? event.giftCoins) || 0;
-            const total =
-              Number(gift.totalCoins ?? event.coins ?? event.totalCoins) || coinValue * count;
+            const total = Number(gift.totalCoins ?? event.coins ?? event.totalCoins) || coinValue * count;
             if (gift.streaking === true || event.streaking === true || total < minCoins) return;
             const image = gift.imageUrl ?? event.giftImageUrl;
             enqueue({
               avatar: !image,
               accent: "#ffd166",
               image: image || event.user?.avatarUrl,
-              title: [bold(nameOf(actor)), ` envió ${count > 1 ? `${count}× ` : ""}${giftNameEs(gift.name ?? event.giftName)}`],
+              title: [
+                bold(nameOf(actor)),
+                ` envió ${count > 1 ? `${count}× ` : ""}${giftNameEs(gift.name ?? event.giftName)}`,
+              ],
               sub: total > 0 ? `${total.toLocaleString()} monedas` : "",
             });
           } else if (event.type === "follow" && enabled("follows")) {
-            enqueue({ avatar: true, accent: "#7fdcff", image: event.user?.avatarUrl, title: [bold(nameOf(actor)), " te siguió"] });
-          } else if ((event.type === "subscribe" || event.type === "resubscribe" || event.type === "giftSubscribe") && enabled("subs")) {
+            enqueue({
+              avatar: true,
+              accent: "#7fdcff",
+              image: event.user?.avatarUrl,
+              title: [bold(nameOf(actor)), " te siguió"],
+            });
+          } else if (
+            (event.type === "subscribe" || event.type === "resubscribe" || event.type === "giftSubscribe") &&
+            enabled("subs")
+          ) {
             const month = Number(event.months ?? event.count) || 0;
             enqueue({
               avatar: true,
               accent: "#ff7ad9",
               image: event.user?.avatarUrl,
-              title: [bold(nameOf(actor)), event.type === "giftSubscribe" ? " regaló una suscripción" : " se suscribió"],
+              title: [
+                bold(nameOf(actor)),
+                event.type === "giftSubscribe" ? " regaló una suscripción" : " se suscribió",
+              ],
               sub: month > 1 ? `${month} meses` : "",
             });
           } else if (event.type === "share" && enabled("shares")) {
-            enqueue({ avatar: true, accent: "#9dff9d", image: event.user?.avatarUrl, title: [bold(nameOf(actor)), " compartió la transmisión"] });
+            enqueue({
+              avatar: true,
+              accent: "#9dff9d",
+              image: event.user?.avatarUrl,
+              title: [bold(nameOf(actor)), " compartió la transmisión"],
+            });
           } else if (event.type === "bits") {
-            enqueue({ avatar: true, accent: "#ffd166", image: event.user?.avatarUrl, title: [bold(nameOf(actor)), ` envió ${Number(event.bits) || 0} bits`] });
+            enqueue({
+              avatar: true,
+              accent: "#ffd166",
+              image: event.user?.avatarUrl,
+              title: [bold(nameOf(actor)), ` envió ${Number(event.bits) || 0} bits`],
+            });
           } else if (event.type === "raid") {
-            enqueue({ avatar: true, accent: "#7fdcff", image: event.user?.avatarUrl, title: [bold(nameOf(actor)), ` llegó en raid (${Number(event.viewers) || 0})`] });
+            enqueue({
+              avatar: true,
+              accent: "#7fdcff",
+              image: event.user?.avatarUrl,
+              title: [bold(nameOf(actor)), ` llegó en raid (${Number(event.viewers) || 0})`],
+            });
           }
         };
         (function connect() {

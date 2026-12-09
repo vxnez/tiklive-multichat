@@ -28,9 +28,9 @@ deliberately different from the CLI server's 8080 (`bun run dev`) so both can ru
    `http://127.0.0.1:<port>/multichat.html` in the webview.
 3. Reads `GET /api/soundboard` and registers every pad shortcut (e.g. `Ctrl+Shift+1`, `Alt+F7`) as a native
    global shortcut; on press it POSTs `/api/soundboard/:id/play` without touching window focus. The list is
-   refreshed every 10 s and from the tray's *Recargar atajos* item.
+   refreshed every 10 s and from the tray's _Recargar atajos_ item.
 4. Single instance: a second launch focuses/reopens the main window instead of starting another server.
-5. On exit (tray *Salir* or closing the app), global shortcuts are unregistered and the sidecar child process
+5. On exit (tray _Salir_ or closing the app), global shortcuts are unregistered and the sidecar child process
    is killed — no orphaned Bun processes.
 
 Server data lives in the platform app-data directory for `app.tiklive.desktop` (`%APPDATA%\app.tiklive.desktop`
@@ -81,8 +81,8 @@ with C++") and the WebView2 runtime (bootstrapped by the installer).
 
 ## Environment variables
 
-| Variable               | Default                          | Meaning                                        |
-| ---------------------- | -------------------------------- | ---------------------------------------------- |
-| `TIKLIVE_DESKTOP_PORT` | `8090`                           | Loopback port for the sidecar and window URL   |
-| `TIKLIVE_SIDECAR`      | —                                | Path to a prebuilt server binary               |
-| `TIKLIVE_BUN`          | `bun`                            | Bun executable used by the development fallback |
+| Variable               | Default | Meaning                                         |
+| ---------------------- | ------- | ----------------------------------------------- |
+| `TIKLIVE_DESKTOP_PORT` | `8090`  | Loopback port for the sidecar and window URL    |
+| `TIKLIVE_SIDECAR`      | —       | Path to a prebuilt server binary                |
+| `TIKLIVE_BUN`          | `bun`   | Bun executable used by the development fallback |

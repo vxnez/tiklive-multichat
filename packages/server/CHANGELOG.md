@@ -5,13 +5,13 @@
 ### Minor Changes
 
 - [#21](https://github.com/talkaboutdesign/tiklive/pull/21) [`2258cef`](https://github.com/talkaboutdesign/tiklive/commit/2258cef2a730be7740a9328dfae37d0045a8b2d4) Thanks [@talkaboutdesign](https://github.com/talkaboutdesign)! - Actions:
-  
+
   - a `join` trigger, for when a viewer joins the stream, with once per viewer per stream (on by default)
   - a `friends` audience (mutual follows), and `followers` now includes friends
   - a minimum follower count on chat and join triggers, for keeping throwaway accounts out
   - a `{followers}` placeholder for the viewer's follower count
   - presets: one-click starting points for new actions in the editor
-  
+
   When a session reconnects into a new room, the action rules are told the previous stream ended (TikTok doesn't always send `streamEnd`), so like milestones and once-per-stream joins start fresh.
 
 - [#17](https://github.com/talkaboutdesign/tiklive/pull/17) [`7c6bb18`](https://github.com/talkaboutdesign/tiklive/commit/7c6bb18c3e2d926fa636307a09a779a1087c5c1b) Thanks [@talkaboutdesign](https://github.com/talkaboutdesign)! - The app has a new look:
@@ -19,7 +19,7 @@
   - light and dark themes, following your system by default
   - a Settings page for your username, sound, theme and updates
   - an Overlays page with live previews, per-overlay options and test events
-  
+
   The Actions player's OBS setup moved to the Overlays page. On macOS the desktop app uses an inset title bar.
 
 - [#16](https://github.com/talkaboutdesign/tiklive/pull/16) [`c1306cd`](https://github.com/talkaboutdesign/tiklive/commit/c1306cdf6cb0128f26b710c94e9b3c2ae4b192f7) Thanks [@talkaboutdesign](https://github.com/talkaboutdesign)! - Desktop app: choose Stable or Nightly updates in the new Settings dialog. Nightly builds come out for every merged change. The desktop app has a new icon.
@@ -43,7 +43,7 @@
 - [#25](https://github.com/talkaboutdesign/tiklive/pull/25) [`808a9b3`](https://github.com/talkaboutdesign/tiklive/commit/808a9b39a5828f05032b66753c7f3ba9b904c045) Thanks [@talkaboutdesign](https://github.com/talkaboutdesign)! - Viewer points: viewers earn points for chat, gifts, likes, follows, shares, subscriptions and joins, kept per streamer and saved to `<data-dir>/points/`. A new Viewers page shows the leaderboard, lets you search, adjust a viewer's points and change how many points each action is worth, and reset everyone. The dashboard shows points on chat rows, and the leaderboard overlay has `metric=points`. New REST routes: `GET`/`DELETE /api/sessions/:username/points`, `GET`/`PATCH /api/sessions/:username/points/:userId` and `PUT /api/sessions/:username/points/settings`. See `docs/user/points.md`.
 
 - [#24](https://github.com/talkaboutdesign/tiklive/pull/24) [`c47aaaa`](https://github.com/talkaboutdesign/tiklive/commit/c47aaaa30e84b0ce78d9c36ef0b5775c1c4e7dc1) Thanks [@talkaboutdesign](https://github.com/talkaboutdesign)! - Actions:
-  
+
   - a `webhook` step, which sends an HTTP request (POST, PUT or GET) when the action runs. Use it to reach Streamer.bot, Minecraft plugins, Home Assistant, Zapier or other apps on your network. The server sends it, so LAN addresses work
   - without a body, POST and PUT send a JSON description of the action, with the viewer, the event and the template values
   - placeholders work in the webhook's address (percent-encoded) and body
@@ -82,13 +82,13 @@
 ### Minor Changes
 
 - [#14](https://github.com/talkaboutdesign/tiklive/pull/14) [`f8b47a7`](https://github.com/talkaboutdesign/tiklive/commit/f8b47a7cf02d055b4215de7c154dbee90f2fe13c) Thanks [@talkaboutdesign](https://github.com/talkaboutdesign)! - Add Actions: rules that turn LIVE events into sounds, images, GIFs, videos, text-to-speech and OBS scene switches. Set them up on the new Actions page (`/actions.html`), and add the actions player (`/overlays/actions.html`) to OBS. Triggers are gifts (any or a specific one, with a minimum coin value), follows, shares, subscriptions, chat commands or keywords, and like milestones, with optional cooldowns. Rules and uploaded files are stored in the data directory: `~/.tiklive` by default, or `--data-dir <dir>`. The desktop app uses its app data folder.
-  
+
   Sound steps can search MyInstants from the editor. Picking a result copies the sound into your media library, so it keeps working offline and OBS never loads it from MyInstants.
-  
+
   The desktop app now plays action sounds and text-to-speech itself, with no click needed to allow audio. The dashboard and Actions page headers have controls to turn app sound on or off, set the volume, and skip or clear queued actions. In the desktop app, the OBS player link on the Actions page shows only images, videos and scene switches, so nothing plays twice. Links to tiklive's own pages now open in app windows.
-  
+
   The WebSocket protocol gains an `actions` subscribe option and an `action` message. The browser client gains the matching `actions` option and `"action"` event. Both are additive, so `PROTOCOL_VERSION` stays 1.
-  
+
   The dashboard was also redesigned. It asks for your TikTok username once and remembers it, and you can change it from the header.
 
 ## 0.4.0
@@ -96,7 +96,7 @@
 ### Minor Changes
 
 - [#10](https://github.com/talkaboutdesign/tiklive/pull/10) [`2f4a16c`](https://github.com/talkaboutdesign/tiklive/commit/2f4a16c30804da23c813b4487242dd89f1e3b6f1) Thanks [@talkaboutdesign](https://github.com/talkaboutdesign)! - tiklive is now one npm package, `tiklive`, replacing `@tiklive/server`, `@tiklive/core`, `@tiklive/contracts` and `@tiklive/client`. Install `tiklive` and update imports:
-  
+
   | Before                       | After                |
   | ---------------------------- | -------------------- |
   | `@tiklive/server`            | `tiklive`            |
@@ -107,7 +107,7 @@
   | `@tiklive/contracts`         | `tiklive/contracts`  |
   | `@tiklive/client`            | `tiklive/client`     |
   | `@tiklive/client/tiklive.js` | `tiklive/tiklive.js` |
-  
+
   The `tiklive` command and the server's HTTP and WebSocket API are unchanged.
 
 ### Patch Changes
@@ -134,7 +134,7 @@
 ### Minor Changes
 
 - [#1](https://github.com/talkaboutdesign/tiklive/pull/1) [`8bf14a9`](https://github.com/talkaboutdesign/tiklive/commit/8bf14a9bad3def87a60527a6b796b06f08309559) Thanks [@talkaboutdesign](https://github.com/talkaboutdesign)! - Add the `chatDelete` event, sent when a moderator or the host deletes chat messages. The chat overlay removes deleted messages.
-  
+
   `@tiklive/core` re-exports the `LiveEvent`, `LiveEventOf`, `LiveEventType` and `LiveUser` types. An embedded server's `hello.serverVersion` defaults to the package version instead of `"dev"`. README links work on npm.
 
 ### Patch Changes

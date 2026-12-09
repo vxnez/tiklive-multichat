@@ -1075,7 +1075,10 @@ const obsStep = (step: Omit<Extract<RuleStep, { kind: "obs" }>, "kind">): RuleSt
 });
 
 describe("chat command arguments", () => {
-  const echoArgs = (comment: string, trigger: RuleTrigger = { type: "chat", match: "command", text: "!play" }) =>
+  const echoArgs = (
+    comment: string,
+    trigger: RuleTrigger = { type: "chat", match: "command", text: "!play" },
+  ) =>
     evaluate(
       [rule("cmd", trigger, { steps: [say("{args}|{arg1}|{arg2}")] })],
       emptyState(),
@@ -1114,20 +1117,28 @@ describe("persistent counters", () => {
   it("applies counter steps in order and reads them back with {count:clave}", () => {
     const counters = CounterStore.memory();
     const rules = [
-      rule("visitas", { type: "chat", match: "any" }, {
-        steps: [counterStep("increment", "visitas"), say("Visita #{count:visitas}")],
-      }),
+      rule(
+        "visitas",
+        { type: "chat", match: "any" },
+        {
+          steps: [counterStep("increment", "visitas"), say("Visita #{count:visitas}")],
+        },
+      ),
     ];
     const state = emptyState();
-    expect((evaluate(rules, state, chat("hola"), NOW, {}, counters.driver)[0]?.steps[1] as SpeakStep | undefined)?.text).toBe(
-      "Visita #1",
-    );
-    expect((evaluate(rules, state, chat("otra"), NOW, {}, counters.driver)[0]?.steps[1] as SpeakStep | undefined)?.text).toBe(
-      "Visita #2",
-    );
+    expect(
+      (evaluate(rules, state, chat("hola"), NOW, {}, counters.driver)[0]?.steps[1] as SpeakStep | undefined)
+        ?.text,
+    ).toBe("Visita #1");
+    expect(
+      (evaluate(rules, state, chat("otra"), NOW, {}, counters.driver)[0]?.steps[1] as SpeakStep | undefined)
+        ?.text,
+    ).toBe("Visita #2");
     expect(counters.get("visitas")).toBe(2);
     // The counter step itself travels with the firing, so the player can be taught it later.
-    expect(evaluate(rules, state, chat("tres"), NOW + 1, {}, counters.driver)[0]?.steps[0]?.kind).toBe("counter");
+    expect(evaluate(rules, state, chat("tres"), NOW + 1, {}, counters.driver)[0]?.steps[0]?.kind).toBe(
+      "counter",
+    );
   });
 
   it("{count} reads the rule's own counter, overriding the event's repeat count", () => {
@@ -1157,9 +1168,13 @@ describe("persistent counters", () => {
   it("without a store, counter steps pass through and {count:clave} stays as typed", () => {
     const firings = evaluate(
       [
-        rule("c", { type: "chat", match: "any" }, {
-          steps: [counterStep("increment", "visitas"), say("#{count:visitas}")],
-        }),
+        rule(
+          "c",
+          { type: "chat", match: "any" },
+          {
+            steps: [counterStep("increment", "visitas"), say("#{count:visitas}")],
+          },
+        ),
       ],
       emptyState(),
       chat("hola"),
@@ -1192,9 +1207,13 @@ describe("persistent counters", () => {
     counters.apply("set", "visitas", 7);
     const firings = evaluate(
       [
-        rule("w", { type: "chat", match: "any" }, {
-          steps: [{ kind: "webhook", url: "https://h.example/", body: '{"n": {count:visitas}}' }],
-        }),
+        rule(
+          "w",
+          { type: "chat", match: "any" },
+          {
+            steps: [{ kind: "webhook", url: "https://h.example/", body: '{"n": {count:visitas}}' }],
+          },
+        ),
       ],
       emptyState(),
       chat("hola"),
@@ -1209,9 +1228,13 @@ describe("persistent counters", () => {
     const counters = CounterStore.memory();
     const firings = evaluate(
       [
-        rule("c", { type: "chat", match: "any" }, {
-          steps: [say("#{count:visitas}"), counterStep("increment", "visitas")],
-        }),
+        rule(
+          "c",
+          { type: "chat", match: "any" },
+          {
+            steps: [say("#{count:visitas}"), counterStep("increment", "visitas")],
+          },
+        ),
       ],
       emptyState(),
       chat("hola"),
@@ -1228,13 +1251,22 @@ describe("OBS steps", () => {
   it("fills sceneName and sourceName templates and keeps the step for the server side", () => {
     const firings = evaluate(
       [
-        rule("o", { type: "follow" }, {
-          steps: [
-            obsStep({ action: "set_scene", sceneName: "Bienvenida {nickname}" }),
-            obsStep({ action: "toggle_source", sourceName: "Alerta de {username}" }),
-            obsStep({ action: "set_source_visible", sceneName: "Escena 2", sourceName: "Camera", visible: false }),
-          ],
-        }),
+        rule(
+          "o",
+          { type: "follow" },
+          {
+            steps: [
+              obsStep({ action: "set_scene", sceneName: "Bienvenida {nickname}" }),
+              obsStep({ action: "toggle_source", sourceName: "Alerta de {username}" }),
+              obsStep({
+                action: "set_source_visible",
+                sceneName: "Escena 2",
+                sourceName: "Camera",
+                visible: false,
+              }),
+            ],
+          },
+        ),
       ],
       emptyState(),
       plain("follow"),

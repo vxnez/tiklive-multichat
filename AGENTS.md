@@ -49,10 +49,10 @@ Bun 1.4.3 (pinned in `package.json` `packageManager`). Use `bun`, not `npm`, `pn
 | `bun install`                  | Install (uses `bun.lock`, and refuses versions published less than 3 days ago)              |
 | `bun run dev`                  | Build the client, then run the server with `--watch` and serve `examples/overlays` on :8080 |
 | `bun run start`                | Same, without watching                                                                      |
-| `bun run tauri:dev`            | Launch the Tauri v2 shell (dev sidecar: the repo server through bun on :8090)              |
-| `bun run tauri:sidecars`       | Build the server + native sidecar binaries into `apps/tauri-desktop/src-tauri/binaries/`   |
-| `bun run tauri:build`          | Bundle the Tauri app (NSIS/MSI under `src-tauri/target/release/bundle/`)                   |
-| `bun run native:build`         | `cargo build --release -p tiklive-native` (optional TTS/ZIP accelerator)                   |
+| `bun run tauri:dev`            | Launch the Tauri v2 shell (dev sidecar: the repo server through bun on :8090)               |
+| `bun run tauri:sidecars`       | Build the server + native sidecar binaries into `apps/tauri-desktop/src-tauri/binaries/`    |
+| `bun run tauri:build`          | Bundle the Tauri app (NSIS/MSI under `src-tauri/target/release/bundle/`)                    |
+| `bun run native:build`         | `cargo build --release -p tiklive-native` (optional TTS/ZIP accelerator)                    |
 | `bun run build`                | Build packages that have a `build` script (currently the client)                            |
 | `bun run test`                 | Tests on the Bun runtime (`bun --bun vp test run`)                                          |
 | `bun run test:node`            | Tests on Node (`vp test run`)                                                               |
@@ -186,10 +186,10 @@ Patterns used here:
 
 ### Dual-Channel Architecture
 
-| Channel | Branch | Purpose | Protection |
-|---------|--------|---------|------------|
-| **Canary** (Development) | `canary` | Continuous development, all new work lands here | None — direct pushes via `sync:canary` |
-| **Stable** (Production) | `main` | Only receives vetted promotions from `canary` | Protected — only `promote:stable` merges |
+| Channel                  | Branch   | Purpose                                         | Protection                               |
+| ------------------------ | -------- | ----------------------------------------------- | ---------------------------------------- |
+| **Canary** (Development) | `canary` | Continuous development, all new work lands here | None — direct pushes via `sync:canary`   |
+| **Stable** (Production)  | `main`   | Only receives vetted promotions from `canary`   | Protected — only `promote:stable` merges |
 
 ### Daily Operational Flow
 
@@ -215,12 +215,12 @@ Patterns used here:
 
 ### Commands Added
 
-| Command | Script | Description |
-|---------|--------|-------------|
-| `bun run sync:canary` | `scripts/release-channel.ts sync:canary` | Validate + push current branch to `canary` (GitHub + local-audit) |
-| `bun run promote:stable` | `scripts/release-channel.ts promote:stable` | Promote `canary` → `main` with verification, tag option, return to `canary` |
-| `bun run release:canary` | `scripts/release-channel.ts sync-canary --release` | Sync canary + build NSIS/MSI + publish GitHub **Pre-release** (`canary-YYYYMMDD-HHmm`) |
-| `bun run release:stable` | `scripts/release-channel.ts promote-stable --tag --release` | Promote + build NSIS/MSI + publish **official** GitHub Release (`--latest`) |
+| Command                  | Script                                                      | Description                                                                            |
+| ------------------------ | ----------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `bun run sync:canary`    | `scripts/release-channel.ts sync:canary`                    | Validate + push current branch to `canary` (GitHub + local-audit)                      |
+| `bun run promote:stable` | `scripts/release-channel.ts promote:stable`                 | Promote `canary` → `main` with verification, tag option, return to `canary`            |
+| `bun run release:canary` | `scripts/release-channel.ts sync-canary --release`          | Sync canary + build NSIS/MSI + publish GitHub **Pre-release** (`canary-YYYYMMDD-HHmm`) |
+| `bun run release:stable` | `scripts/release-channel.ts promote-stable --tag --release` | Promote + build NSIS/MSI + publish **official** GitHub Release (`--latest`)            |
 
 ### GitHub Actions (`.github/workflows/channels.yml`)
 
@@ -235,10 +235,10 @@ Patterns used here:
 
 ### Remotes Configuration
 
-| Remote | URL | Purpose |
-|--------|-----|---------|
-| `origin` | `https://github.com/vxnez/tiklive-multichat.git` | Primary GitHub remote |
-| `local-audit` | `C:\Users\vaan.afk\Documents\LIVE\_audit\tiklive` | Local disk backup |
+| Remote        | URL                                               | Purpose               |
+| ------------- | ------------------------------------------------- | --------------------- |
+| `origin`      | `https://github.com/vxnez/tiklive-multichat.git`  | Primary GitHub remote |
+| `local-audit` | `C:\Users\vaan.afk\Documents\LIVE\_audit\tiklive` | Local disk backup     |
 
 Both remotes receive pushes from `sync:canary` and `promote:stable`.
 

@@ -250,15 +250,19 @@ const ObsStepFields = Schema.Struct({
 type ObsStepFieldsType = typeof ObsStepFields.Type;
 
 export const ObsStep = ObsStepFields.check(
-  Schema.makeFilter((step: ObsStepFieldsType) => {
-    if (step.action === "set_scene") {
-      return step.sceneName !== undefined && step.sceneName.trim().length > 0;
-    }
-    if (step.sourceName === undefined || step.sourceName.trim().length === 0) return false;
-    return step.action !== "set_source_visible" || step.visible !== undefined;
-  }, {
-    expected: "set_scene needs a sceneName; toggle_source and set_source_visible need a sourceName; set_source_visible needs visible",
-  }),
+  Schema.makeFilter(
+    (step: ObsStepFieldsType) => {
+      if (step.action === "set_scene") {
+        return step.sceneName !== undefined && step.sceneName.trim().length > 0;
+      }
+      if (step.sourceName === undefined || step.sourceName.trim().length === 0) return false;
+      return step.action !== "set_source_visible" || step.visible !== undefined;
+    },
+    {
+      expected:
+        "set_scene needs a sceneName; toggle_source and set_source_visible need a sourceName; set_source_visible needs visible",
+    },
+  ),
 );
 export type ObsStep = typeof ObsStep.Type;
 
