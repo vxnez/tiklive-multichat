@@ -21,6 +21,8 @@
       html,
       body {
         margin: 0;
+        height: 100%;
+        overflow: hidden;
         background: transparent;
         font-family:
           system-ui,
@@ -31,9 +33,13 @@
       #chat {
         position: fixed;
         inset: auto 16px 16px 16px;
+        z-index: 1;
         display: flex;
         flex-direction: column;
+        justify-content: flex-end;
         gap: 8px;
+        max-height: calc(100% - 32px);
+        overflow: hidden;
       }
       .msg {
         display: flex;
@@ -99,8 +105,6 @@
   <body>
     <div id="chat"></div>
     <script type="module">
-      import { TikLive } from "/tiklive.js";
-
       const params = new URLSearchParams(location.search);
       // Numeric option with a default; a missing or non-numeric value falls back to `def`.
       const numParam = (k, def) =>
@@ -197,16 +201,18 @@
       if (flag("follows")) events.push("follow");
 
       // Unified chat user shape, so `add()` below works with both /ws and /ws/multichat events.
-      const unifiedUser = (user) =>
-        user
-          ? {
-              profilePictureUrl: user.avatarUrl,
-              nickname: user.displayName || user.username,
-              uniqueId: user.username,
-              isModerator: user.isModerator === true,
-              isSubscriber: user.isSubscriber === true,
-            }
-          : undefined;
+      // It accepts both the UnifiedUser fields and the older chat-event names, and never
+      // throws when an adapter omits some of them (e.g. a simulated event).
+      const unifiedUser = (user) => {
+        if (!user) return undefined;
+        return {
+          profilePictureUrl: user.avatarUrl || user.profilePictureUrl || "",
+          nickname: user.displayName || user.nickname || user.username || user.uniqueId || "",
+          uniqueId: user.username || user.uniqueId || "",
+          isModerator: user.isModerator === true,
+          isSubscriber: user.isSubscriber === true,
+        };
+      };
 
       // `?multichat=1` reads the shared /ws/multichat feed instead of one TikTok session, so
       // dashboard test events and every platform show up without an open TikTok session.
@@ -218,20 +224,50 @@
           token ? `&token=${encodeURIComponent(token)}` : ""
         }`;
         const seen = new Set();
+        // Every event gets a stable id; a missing/duplicated id must not drop it from the feed.
+        const eventId = (event) => {
+          if (event.id) return String(event.id);
+          const parts = [
+            event.platform,
+            event.type,
+            event.timestamp,
+            event.user?.username || event.user?.uniqueId,
+            event.user?.displayName,
+            typeof event.message === "string" ? event.message : event.message?.text,
+            event.comment,
+            event.text,
+            event.gift?.name || event.giftName,
+          ];
+          const fallback = parts.filter((part) => part !== undefined && part !== null && part !== "").join(":");
+          return fallback ? `generated:${fallback}` : "";
+        };
+        const remember = (id) => {
+          if (!id || seen.has(id)) return false;
+          seen.add(id);
+          if (seen.size > 4000) {
+            const oldest = seen.values().next().value;
+            if (oldest !== undefined) seen.delete(oldest);
+          }
+          return true;
+        };
+        const messageText = (event) => {
+          if (typeof event.message === "string") return event.message;
+          return event.message?.text ?? event.comment ?? event.text ?? "";
+        };
         const handle = (event) => {
-          if (!event || !event.id || seen.has(event.id)) return;
-          seen.add(event.id);
-          if (seen.size > 4000) seen.clear();
+          if (!event || !event.type) return;
+          const id = eventId(event);
+          if (!remember(id)) return;
           const user = unifiedUser(event.user);
           switch (event.type) {
             case "chat": {
-              const el = add(user, [event.message?.text ?? ""]);
-              el.dataset.msgId = event.id;
+              const el = add(user, [messageText(event)]);
+              el.dataset.msgId = id;
               if (event.sourceId) el.dataset.origId = String(event.sourceId);
               break;
             }
             case "chatDelete": {
-              const deleted = new Set(event.messageIds ?? []);
+              const deleted = new Set(event.messageIds ?? event.msgIds ?? []);
               for (const el of chat.querySelectorAll(".msg[data-msg-id]")) {
                 if (deleted.has(el.dataset.msgId) || deleted.has(el.dataset.origId) || [...deleted].some((m) => el.dataset.msgId.endsWith(`:${m}`))) {
                   el.remove();
@@ -252,10 +288,17 @@
               if (flag("follows")) add(user, ["se suscribió"], "system");
               break;
             case "gift": {
-              if (!flag("gifts") || event.gift?.streaking) break;
-              const name = giftNameEs(event.gift?.name);
-              const icon = img(event.gift?.imageUrl, { className: "gift-img", alt: name });
-              add(user, [`envió ${name}`, icon ?? " ", `×${Number(event.gift?.count) || 0}`], "gift");
+              const gift = event.gift ?? {};
+              if (!flag("gifts") || gift.streaking === true || event.streaking === true) break;
+              const name = giftNameEs(gift.name ?? event.giftName);
+              const count = Number(gift.count ?? event.giftCount ?? event.repeatCount) || 0;
+              const coins =
+                Number(gift.totalCoins ?? event.coins ?? event.totalCoins) ||
+                (Number(gift.coins ?? event.giftCoins) || 0) * count;
+              const icon = img(gift.imageUrl ?? event.giftImageUrl, { className: "gift-img", alt: name });
+              const content = [`envió ${name}`, icon ?? " ", `×${count}`];
+              if (coins > 0) content.push(` · ${coins.toLocaleString()} monedas`);
+              add(user, content, "gift");
               break;
             }
             default:
@@ -283,6 +326,9 @@
           socket.addEventListener("close", () => setTimeout(connect, 3000));
         })();
       } else {
+      // The classic single-session overlay needs the browser client. Loading it lazily keeps
+      // `?multichat=1` working even when /tiklive.js is missing or stale.
+      const { TikLive } = await import("/tiklive.js");
       const live = new TikLive({ events, replay: true });
       live.on("chat", (e) => {
         const el = add(e.user, [e.comment ?? ""]);

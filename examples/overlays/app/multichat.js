@@ -3679,18 +3679,46 @@ function platformTagEl(platform, label) {
     refreshOverlayPreview();
   }
 
+  // Waiters resolved whenever the preview iframe finishes loading its current document.
+  const previewReadyWaiters = new Set();
+
+  function resolvePreviewReady() {
+    for (const resolve of previewReadyWaiters) resolve(true);
+    previewReadyWaiters.clear();
+  }
+
+  /** Resolves once the iframe has loaded `url` (or the current document after a timeout). */
+  function waitForOverlayPreviewReady(url, timeoutMs = 3500) {
+    const frame = $("obs-preview-frame");
+    if (!frame) return Promise.resolve(false);
+    const target = url || frame.dataset.url || "";
+    const isReady = () => frame.dataset.loaded === "1" && (!target || frame.dataset.readyUrl === target);
+    if (isReady()) return Promise.resolve(true);
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = (value) => {
+        if (settled) return;
+        settled = true;
+        previewReadyWaiters.delete(onReady);
+        clearTimeout(timer);
+        resolve(value);
+      };
+      const onReady = () => {
+        if (isReady()) finish(true);
+      };
+      const timer = setTimeout(() => finish(isReady()), timeoutMs);
+      previewReadyWaiters.add(onReady);
+    });
+  }
+
   function setOverlayPreviewSrc(url) {
     const frame = $("obs-preview-frame");
     if (!frame || frame.dataset.url === url) return;
     frame.dataset.url = url;
-    if (frame.dataset.loaded) {
-      try {
-        frame.contentWindow.location.replace(url);
-        return;
-      } catch {
-        /* fall back to a normal navigation */
-      }
-    }
+    // The new document is not ready until its `load` event fires; clear the old marker so a
+    // test event never races the navigation.
+    frame.dataset.loaded = "";
+    frame.dataset.readyUrl = "";
     frame.setAttribute("src", url);
   }
 
@@ -3698,12 +3726,9 @@ function platformTagEl(platform, label) {
     const frame = $("obs-preview-frame");
     if (!frame) return;
     frame.dataset.url = "";
-    if (!frame.dataset.loaded) return;
-    try {
-      frame.contentWindow.location.replace("about:blank");
-    } catch {
-      /* ignore */
-    }
+    frame.dataset.loaded = "";
+    frame.dataset.readyUrl = "";
+    frame.setAttribute("src", "about:blank");
   }
 
   let previewScaleWatched = false;
@@ -3728,7 +3753,9 @@ function platformTagEl(platform, label) {
     ensurePreviewScale();
     const demoSpin = $("obs-preview-demo-spin");
     if (demoSpin) demoSpin.hidden = state.obsPreviewOverlay !== "wheel" || wheelRows.length > 0;
-    setOverlayPreviewSrc(overlayPreviewUrl(state.obsPreviewOverlay));
+    const url = overlayPreviewUrl(state.obsPreviewOverlay);
+    setOverlayPreviewSrc(url);
+    schedulePreviewNudge(state.obsPreviewOverlay, url);
   }
 
   function setOverlayPreview(id) {
@@ -3743,7 +3770,35 @@ function platformTagEl(platform, label) {
     if (details) details.open = true;
     const demoSpin = $("obs-preview-demo-spin");
     if (demoSpin) demoSpin.hidden = id !== "wheel" || wheelRows.length > 0;
-    if (state.view === "obs") setOverlayPreviewSrc(overlayPreviewUrl(id));
+    if (state.view === "obs") {
+      const url = overlayPreviewUrl(id);
+      setOverlayPreviewSrc(url);
+      schedulePreviewNudge(id, url);
+    }
+  }
+
+  /**
+   * While the continuous test is running, a tab switch reloads the iframe and would wait for
+   * the next cycle tick. Send one matching event as soon as the new document is subscribed so
+   * Chat and Alerts show something immediately.
+   */
+  function previewNudgePayload(id) {
+    const base = { platform: "tiktok", username: "vista_previa", displayName: "Vista previa", live: true };
+    if (id === "chat") return { ...base, type: "chat", message: "Evento de prueba en la vista previa" };
+    if (id === "alerts") return { ...base, type: "gift", giftName: "Rose", giftCoins: 1, giftCount: 1 };
+    return null;
+  }
+
+  function schedulePreviewNudge(id, url) {
+    if (!continuousSimTimer) return;
+    const payload = previewNudgePayload(id);
+    if (!payload) return;
+    void waitForOverlayPreviewReady(url).then((ready) => {
+      if (!ready || !continuousSimTimer || state.obsPreviewOverlay !== id) return;
+      void postMultichatSimulation(payload).catch(() => {
+        /* the continuous loop keeps running and reports its own errors */
+      });
+    });
   }
 
   function requestWheelPreviewSpin() {
@@ -4222,8 +4277,14 @@ function platformTagEl(platform, label) {
     renderContinuousSimulation(true);
     setOverlayTestStatus(`Prueba continua activa: un evento cada ${(rate / 1000).toFixed(1)} s.`);
     toast("Prueba continua iniciada: pipeline real (reglas, sonidos/TTS, puntos) hacia los 6 overlays.", "ok");
-    void runContinuousSimTick();
     continuousSimTimer = setInterval(() => void runContinuousSimTick(), rate);
+    void waitForOverlayPreviewReady().then(() => {
+      if (!continuousSimTimer) return;
+      // Give the visible tab an immediate event instead of waiting for a cycle tick that may
+      // not match it (Chat only renders chats, Alerts only renders gifts/subs/etc.).
+      schedulePreviewNudge(state.obsPreviewOverlay, $("obs-preview-frame")?.dataset.url || "");
+      void runContinuousSimTick();
+    });
   }
 
   function stopContinuousSimulation(silent) {
@@ -4249,6 +4310,10 @@ function platformTagEl(platform, label) {
     const event = OBS_TEST_EVENTS[type];
     if (!event) return;
     setOverlayTestStatus(`Enviando prueba: ${event.label}…`);
+    // Let the preview iframe finish loading and subscribe first, otherwise a reload started by
+    // a tab switch can race the event and the canvas stays empty.
+    const ready = await waitForOverlayPreviewReady();
+    if (!ready) setOverlayTestStatus(`Enviando prueba: ${event.label} (la vista previa aún carga)…`);
     try {
       const result = await api("/api/multichat/simulate", {
         method: "POST",
@@ -4710,6 +4775,8 @@ function platformTagEl(platform, label) {
     if (frame) {
       frame.addEventListener("load", () => {
         frame.dataset.loaded = "1";
+        frame.dataset.readyUrl = frame.dataset.url || "";
+        resolvePreviewReady();
       });
     }
     const tabs = $("obs-preview-tabs");
