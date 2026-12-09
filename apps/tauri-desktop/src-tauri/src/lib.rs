@@ -33,8 +33,50 @@ pub struct DesktopState {
     pub hud: Mutex<HudSettings>,
     /// True while the HUD is on screen because the main window was minimized.
     pub hud_auto_shown: Mutex<bool>,
+    /// Visibility the HUD had before a minimize raised it automatically.
+    pub hud_visible_before_auto: Mutex<Option<bool>>,
+    /// Counter used to discard a stale minimize check: every new event bumps it, so a
+    /// pending check that wakes up late does not act on an outdated state.
+    pub minimize_epoch: Mutex<u64>,
     /// Server boot diagnostics state.
     pub boot_state: server::ServerBootState,
+}
+
+/// Content filters for what event types appear in the HUD.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HudFilters {
+    pub viewers: bool,
+    pub chat: bool,
+    pub gifts: bool,
+    pub follows: bool,
+    pub subscriptions: bool,
+    pub shares: bool,
+    pub special: bool,
+}
+
+impl Default for HudFilters {
+    fn default() -> Self {
+        Self {
+            viewers: true,
+            chat: true,
+            gifts: true,
+            follows: true,
+            subscriptions: true,
+            shares: true,
+            special: true,
+        }
+    }
+}
+
+/// Position preset for quick corner placement.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum HudPositionPreset {
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    BottomRight,
 }
 
 /// Persisted HUD overlay settings.
@@ -57,6 +99,19 @@ pub struct HudSettings {
     pub click_through: bool,
     /// Background opacity (0.0 to 1.0).
     pub opacity: f64,
+    /// Whether the HUD should stay always on top.
+    pub always_on_top: bool,
+    /// Content filters.
+    pub filters: HudFilters,
+    /// Custom HTML template for the HUD.
+    pub custom_html: String,
+    /// Custom CSS styles for the HUD.
+    pub custom_css: String,
+    /// Custom JavaScript for the HUD.
+    pub custom_js: String,
+    /// Last used position preset (for UI).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub position_preset: Option<HudPositionPreset>,
 }
 
 impl Default for HudSettings {
@@ -70,6 +125,12 @@ impl Default for HudSettings {
             height: 600.0,
             click_through: false,
             opacity: 0.85,
+            always_on_top: true,
+            filters: HudFilters::default(),
+            custom_html: String::new(),
+            custom_css: String::new(),
+            custom_js: String::new(),
+            position_preset: None,
         }
     }
 }
@@ -89,6 +150,8 @@ pub fn run() {
         pads: Mutex::new(Vec::new()),
         hud: Mutex::new(HudSettings::default()),
         hud_auto_shown: Mutex::new(false),
+        hud_visible_before_auto: Mutex::new(None),
+        minimize_epoch: Mutex::new(0),
         boot_state: ServerBootState::default(),
     };
 
@@ -151,6 +214,18 @@ pub fn run() {
             hud::hud_set_auto_show_on_minimize,
             hud::hud_get_auto_show_on_minimize,
             hud::hud_get_settings,
+            hud::hud_get_config,
+            hud::hud_save_config,
+            hud::hud_refresh,
+            hud::hud_restart,
+            hud::hud_reset_defaults,
+            hud::hud_set_always_on_top,
+            hud::hud_get_always_on_top,
+            hud::hud_set_filters,
+            hud::hud_get_filters,
+            hud::hud_set_custom_html,
+            hud::hud_set_custom_css,
+            hud::hud_set_custom_js,
             get_server_boot_status,
             get_server_port,
             retry_server_start,
@@ -203,14 +278,15 @@ pub fn run() {
             if label == "main" {
                 match event {
                     WindowEvent::Focused(false) => {
-                        if window.is_minimized().unwrap_or(false) {
-                            on_main_minimized(window);
-                        }
+                        // Losing the focus is not the same as being minimized (clicking
+                        // the HUD, alt-tabbing, opening a menu all trigger it), so the
+                        // real state is checked after a short settle time.
+                        schedule_minimize_check(window);
                     }
                     WindowEvent::Resized(size) => {
                         // Windows reports the minimized window with a zero size.
                         if size.width == 0 || size.height == 0 {
-                            on_main_minimized(window);
+                            schedule_minimize_check(window);
                         } else {
                             on_main_restored(window);
                         }
@@ -410,8 +486,52 @@ fn open_player(app: &tauri::AppHandle, url: &str) -> Result<(), String> {
 }
 
 /// The main window went to the tray: bring the floating HUD up when the user asked for it.
-fn on_main_minimized(window: &tauri::Window) {
-    let app = window.app_handle();
+///
+/// The check is delayed: a minimize is reported through several events (focus lost,
+/// zero size) and the window may be restored right after. Only a window that is still
+/// minimized once the state settles raises the HUD.
+fn schedule_minimize_check(window: &tauri::Window) {
+    let app = window.app_handle().clone();
+    let epoch = bump_minimize_epoch(&app);
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(hud::MINIMIZE_DEBOUNCE_MS));
+        if current_minimize_epoch(&app) != epoch {
+            // The window was restored (or another event arrived) meanwhile.
+            return;
+        }
+        let minimized = app
+            .get_webview_window("main")
+            .map(|window| window.is_minimized().unwrap_or(false))
+            .unwrap_or(false);
+        if minimized {
+            on_main_minimized(&app);
+        }
+    });
+}
+
+/// Invalidates any pending minimize check and returns the new epoch.
+fn bump_minimize_epoch(app: &tauri::AppHandle) -> u64 {
+    app.state::<DesktopState>()
+        .minimize_epoch
+        .lock()
+        .map(|mut epoch| {
+            *epoch += 1;
+            *epoch
+        })
+        .unwrap_or(0)
+}
+
+/// Reads the current minimize epoch.
+fn current_minimize_epoch(app: &tauri::AppHandle) -> u64 {
+    app.state::<DesktopState>()
+        .minimize_epoch
+        .lock()
+        .map(|epoch| *epoch)
+        .unwrap_or(0)
+}
+
+/// The main window went to the tray: bring the floating HUD up when the user asked for it.
+fn on_main_minimized(app: &tauri::AppHandle) {
     let auto = app
         .state::<DesktopState>()
         .hud
@@ -420,6 +540,17 @@ fn on_main_minimized(window: &tauri::Window) {
         .unwrap_or(false);
     if !auto {
         return;
+    }
+    // Remember the visibility the HUD had, so restoring the dashboard puts it back the
+    // way the user left it instead of leaving it off for good.
+    let visible = app
+        .state::<DesktopState>()
+        .hud
+        .lock()
+        .map(|hud| hud.visible)
+        .unwrap_or(false);
+    if let Ok(mut previous) = app.state::<DesktopState>().hud_visible_before_auto.lock() {
+        *previous = Some(visible);
     }
     if let Ok(mut flag) = app.state::<DesktopState>().hud_auto_shown.lock() {
         *flag = true;
@@ -430,6 +561,8 @@ fn on_main_minimized(window: &tauri::Window) {
 /// The main window is back: the HUD that came up automatically goes down with it.
 fn on_main_restored(window: &tauri::Window) {
     let app = window.app_handle();
+    // Any pending minimize check is now stale.
+    bump_minimize_epoch(app);
     let auto_shown = app
         .state::<DesktopState>()
         .hud_auto_shown
@@ -442,7 +575,20 @@ fn on_main_restored(window: &tauri::Window) {
     if let Ok(mut flag) = app.state::<DesktopState>().hud_auto_shown.lock() {
         *flag = false;
     }
-    let _ = hud::hide_hud_window(app);
+    let previous = app
+        .state::<DesktopState>()
+        .hud_visible_before_auto
+        .lock()
+        .ok()
+        .and_then(|mut slot| slot.take());
+    match previous {
+        Some(true) => {
+            let _ = hud::show_hud_window(app);
+        }
+        _ => {
+            let _ = hud::hide_hud_window(app);
+        }
+    }
 }
 
 fn show_main_window(app: &tauri::AppHandle) {
@@ -553,4 +699,96 @@ fn retry_server_start(app: tauri::AppHandle) -> Result<(), String> {
     std::thread::spawn(move || boot(handle, port));
     
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The ACL of the desktop app. A command missing here is rejected by Tauri v2.
+    const PERMISSIONS: &str = include_str!("../permissions/tiklive.toml");
+    /// The source of this file, used to check the invoke handler registration.
+    const LIB_SOURCE: &str = include_str!("lib.rs");
+
+    /// Every HUD command the dashboard and the overlay may call.
+    const HUD_COMMANDS: [&str; 24] = [
+        "hud_show",
+        "hud_hide",
+        "hud_toggle",
+        "hud_set_position",
+        "hud_get_position",
+        "hud_set_click_through",
+        "hud_get_click_through",
+        "hud_set_opacity",
+        "hud_get_opacity",
+        "hud_set_auto_show_on_minimize",
+        "hud_get_auto_show_on_minimize",
+        "hud_get_settings",
+        "hud_get_config",
+        "hud_save_config",
+        "hud_refresh",
+        "hud_restart",
+        "hud_reset_defaults",
+        "hud_set_always_on_top",
+        "hud_get_always_on_top",
+        "hud_set_filters",
+        "hud_get_filters",
+        "hud_set_custom_html",
+        "hud_set_custom_css",
+        "hud_set_custom_js",
+    ];
+
+    #[test]
+    fn permissions_allow_every_hud_command() {
+        for command in HUD_COMMANDS {
+            assert!(
+                PERMISSIONS.contains(&format!("\"{command}\"")),
+                "the HUD command {command} is not authorized in permissions/tiklive.toml"
+            );
+        }
+    }
+
+    #[test]
+    fn permissions_define_the_app_and_the_default_set() {
+        assert!(PERMISSIONS.contains("identifier = \"allow-tiklive-app\""));
+        assert!(PERMISSIONS.contains("identifier = \"default\""));
+    }
+
+    #[test]
+    fn invoke_handler_registers_every_hud_command() {
+        for command in HUD_COMMANDS {
+            assert!(
+                LIB_SOURCE.contains(&format!("hud::{command},")),
+                "the HUD command {command} is not registered in the invoke handler"
+            );
+        }
+    }
+
+    #[test]
+    fn hud_config_lives_in_its_own_file() {
+        assert!(hud::HUD_SETTINGS_FILE.ends_with("hud-config.json"));
+    }
+
+    #[test]
+    fn hud_settings_default_is_a_transparent_overlay() {
+        let settings = HudSettings::default();
+        assert!(!settings.visible);
+        assert!(settings.auto_show_on_minimize);
+        assert!(settings.always_on_top);
+        assert!(!settings.click_through);
+        assert_eq!(settings.opacity, 0.85);
+        assert!(settings.filters.viewers);
+        assert!(settings.filters.chat);
+        assert!(settings.filters.gifts);
+        assert!(settings.filters.follows);
+        assert!(settings.filters.subscriptions);
+        assert!(settings.filters.shares);
+        assert!(settings.filters.special);
+    }
+
+    #[test]
+    fn minimize_debounce_is_short() {
+        assert!(hud::MINIMIZE_DEBOUNCE_MS <= 500);
+        assert!(hud::MINIMIZE_DEBOUNCE_MS >= 50);
+    }
 }

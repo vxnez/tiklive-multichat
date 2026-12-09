@@ -32,6 +32,14 @@ import type {
 /** Wire protocol version this client speaks. Must match the server's `PROTOCOL_VERSION`. */
 export const PROTOCOL_VERSION = 1;
 
+/**
+ * Shared configuration contract for the floating HUD overlay.
+ *
+ * The desktop shell owns the persisted configuration (`hud-config.json`) and the overlay
+ * page reads it through the `hud_get_config` command; both sides speak this shape.
+ */
+export * from "./hud.ts";
+
 const BASE_RETRY_MS = 500;
 const MAX_RETRY_MS = 10_000;
 /** How many delivered msgIds to remember for skipping replays after a reconnect. */

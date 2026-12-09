@@ -161,6 +161,7 @@
 
   const VIEW_META = {
     inicio: ["Inicio", "Estado general de tus transmisiones y del servidor local."],
+    hud: ["HUD Flotante", "Ventana flotante y transparente con el feed y los espectadores en vivo."],
     chat: ["Multichat", "TikTok, Twitch, Kick y YouTube en una sola línea temporal."],
     alertas: ["Alertas y eventos", "Reglas unificadas y eventos especiales en tiempo real."],
     obs: ["OBS Studio", "Conexión WebSocket, escenas y overlays."],
@@ -183,6 +184,7 @@
     $("view-title").textContent = meta[0];
     $("view-subtitle").textContent = meta[1];
     if (view === "points") loadPoints();
+    if (view === "hud") void loadHudConfig();
     if (view === "interactividad") void loadInteractivity();
     if (view === "obs" && state.status && state.status.obs.state === "connected") loadScenes();
     if (view === "obs") mountOverlayPreview();
@@ -6410,6 +6412,221 @@
     $("reward-cancel").addEventListener("click", resetRewardForm);
   }
 
+  // ---------- HUD flotante (overlay transparente) ----------
+  // La configuración vive en el shell de escritorio (`hud-config.json`) y se gestiona con
+  // los comandos `hud_get_config`, `hud_save_config`, `hud_refresh`, `hud_restart` y
+  // `hud_reset_defaults`.
+  const HUD_FILTER_KEYS = ["viewers", "chat", "gifts", "follows", "subscriptions", "shares", "special"];
+  const HUD_PRESET_KEYS = ["topleft", "topright", "bottomleft", "bottomright"];
+  const HUD_CODE_TABS = ["html", "css", "js"];
+  let hudConfig = null;
+  let hudHelpersPromise = null;
+
+  function hudInvoke(command, args) {
+    if (!IS_DESKTOP_APP)
+      throw new Error("El HUD flotante solo se puede configurar desde la app de escritorio.");
+    return window.__tikliveTauri.invoke(command, args);
+  }
+
+  // Los helpers compartidos viven en el bundle del cliente (`/tiklive.js`). Si el bundle
+  // no está disponible se usan las alternativas locales de abajo.
+  function loadHudHelpers() {
+    if (!hudHelpersPromise) {
+      hudHelpersPromise = import("/tiklive.js")
+        .then((mod) => ({
+          positionForPreset: typeof mod.hudPositionForPreset === "function" ? mod.hudPositionForPreset : null,
+          baseTemplate:
+            mod.HUD_BASE_TEMPLATE && typeof mod.HUD_BASE_TEMPLATE === "object" ? mod.HUD_BASE_TEMPLATE : null,
+        }))
+        .catch(() => ({ positionForPreset: null, baseTemplate: null }));
+    }
+    return hudHelpersPromise;
+  }
+
+  function hudPresetPosition(preset, screen) {
+    const margin = screen.margin ?? 16;
+    const right = Math.max(margin, screen.width - screen.hudWidth - margin);
+    const bottom = Math.max(margin, screen.height - screen.hudHeight - margin);
+    if (preset === "topright") return { x: right, y: margin };
+    if (preset === "bottomleft") return { x: margin, y: bottom };
+    if (preset === "bottomright") return { x: right, y: bottom };
+    return { x: margin, y: margin };
+  }
+
+  function updateHudOpacityLabel(value) {
+    const label = $("hud-opacity-value");
+    if (label) label.textContent = `${Math.round(boundedNumber(value, 0.05, 1, 0.85) * 100)} %`;
+  }
+
+  function fillHudForm(config) {
+    hudConfig = config;
+    $("hud-visible").checked = config.visible === true;
+    $("hud-auto-show").checked = config.autoShowOnMinimize !== false;
+    $("hud-always-on-top").checked = config.alwaysOnTop !== false;
+    $("hud-click-through").checked = config.clickThrough === true;
+    $("hud-x").value = String(Math.round(config.x));
+    $("hud-y").value = String(Math.round(config.y));
+    $("hud-width").value = String(Math.round(config.width));
+    $("hud-height").value = String(Math.round(config.height));
+    $("hud-opacity").value = String(config.opacity);
+    updateHudOpacityLabel(config.opacity);
+    for (const key of HUD_FILTER_KEYS) {
+      const input = $(`hud-filter-${key}`);
+      if (input) input.checked = config.filters?.[key] !== false;
+    }
+    document.querySelectorAll("#hud-position-preset [data-hud-preset]").forEach((button) => {
+      button.classList.toggle("is-active", button.dataset.hudPreset === (config.positionPreset || ""));
+    });
+    $("hud-custom-html").value = config.customHtml || "";
+    $("hud-custom-css").value = config.customCss || "";
+    $("hud-custom-js").value = config.customJs || "";
+    const badge = $("hud-state-badge");
+    if (badge) badge.textContent = config.visible ? "Activo" : "Inactivo";
+  }
+
+  function readHudForm() {
+    const base = hudConfig || {};
+    const filters = {};
+    for (const key of HUD_FILTER_KEYS) {
+      const input = $(`hud-filter-${key}`);
+      filters[key] = input ? input.checked : base.filters?.[key] !== false;
+    }
+    const active = document.querySelector("#hud-position-preset button.is-active");
+    const preset = active ? active.dataset.hudPreset : base.positionPreset || null;
+    return {
+      autoShowOnMinimize: $("hud-auto-show").checked,
+      visible: $("hud-visible").checked,
+      x: boundedNumber($("hud-x").value, 0, 10000, base.x ?? 100),
+      y: boundedNumber($("hud-y").value, 0, 10000, base.y ?? 100),
+      width: boundedNumber($("hud-width").value, 200, 4000, base.width ?? 420),
+      height: boundedNumber($("hud-height").value, 120, 4000, base.height ?? 600),
+      clickThrough: $("hud-click-through").checked,
+      opacity: boundedNumber($("hud-opacity").value, 0.05, 1, base.opacity ?? 0.85),
+      alwaysOnTop: $("hud-always-on-top").checked,
+      filters,
+      customHtml: $("hud-custom-html").value,
+      customCss: $("hud-custom-css").value,
+      customJs: $("hud-custom-js").value,
+      positionPreset: preset && HUD_PRESET_KEYS.includes(preset) ? preset : null,
+    };
+  }
+
+  async function loadHudConfig() {
+    if (!IS_DESKTOP_APP) {
+      $("hud-status").textContent =
+        "El HUD flotante se controla desde la app de escritorio (Windows). Abre el panel desde la bandeja del sistema.";
+      ["hud-save", "hud-refresh", "hud-restart", "hud-reset", "hud-restore-template"].forEach((id) => {
+        const node = $(id);
+        if (node) node.disabled = true;
+      });
+      return;
+    }
+    try {
+      const config = await hudInvoke("hud_get_config");
+      fillHudForm(config);
+      $("hud-status").textContent =
+        "Configuración guardada en hud-config.json. «Actualizar» la aplica en caliente al HUD.";
+    } catch (error) {
+      $("hud-status").textContent = `No se pudo leer la configuración del HUD: ${errorMessage(error)}`;
+    }
+  }
+
+  async function saveHudConfig() {
+    try {
+      await hudInvoke("hud_save_config", { settings: readHudForm() });
+      toast("Configuración del HUD actualizada.", "ok");
+      await loadHudConfig();
+    } catch (error) {
+      toast(`No se pudo guardar la configuración del HUD: ${errorMessage(error)}`, "error");
+    }
+  }
+
+  async function refreshHud() {
+    try {
+      await hudInvoke("hud_refresh");
+      toast("HUD refrescado.", "ok");
+    } catch (error) {
+      toast(`No se pudo refrescar el HUD: ${errorMessage(error)}`, "error");
+    }
+  }
+
+  async function restartHud() {
+    try {
+      await hudInvoke("hud_restart");
+      toast("HUD reiniciado: ventana recreada desde cero.", "ok");
+    } catch (error) {
+      toast(`No se pudo reiniciar el HUD: ${errorMessage(error)}`, "error");
+    }
+  }
+
+  async function resetHud() {
+    try {
+      await hudInvoke("hud_reset_defaults");
+      toast("Valores predeterminados restaurados.", "ok");
+      await loadHudConfig();
+    } catch (error) {
+      toast(`No se pudieron restaurar los valores por defecto: ${errorMessage(error)}`, "error");
+    }
+  }
+
+  async function restoreHudTemplate() {
+    const helpers = await loadHudHelpers();
+    const template = helpers.baseTemplate;
+    $("hud-custom-html").value = template?.html || "";
+    $("hud-custom-css").value = template?.css || "";
+    $("hud-custom-js").value = template?.js || "";
+    toast(
+      template
+        ? "Plantilla base restaurada. Pulsa «Actualizar configuración» para aplicarla."
+        : "Plantilla base restaurada (editores vacíos). Pulsa «Actualizar configuración» para aplicarla.",
+    );
+  }
+
+  async function applyHudPreset(preset) {
+    const screen = {
+      width: window.screen?.availWidth || window.screen?.width || 1920,
+      height: window.screen?.availHeight || window.screen?.height || 1080,
+      hudWidth: boundedNumber($("hud-width").value, 200, 4000, 420),
+      hudHeight: boundedNumber($("hud-height").value, 120, 4000, 600),
+      margin: 16,
+    };
+    const helpers = await loadHudHelpers();
+    const position = helpers.positionForPreset
+      ? helpers.positionForPreset(preset, screen)
+      : hudPresetPosition(preset, screen);
+    $("hud-x").value = String(Math.round(position.x));
+    $("hud-y").value = String(Math.round(position.y));
+    document.querySelectorAll("#hud-position-preset [data-hud-preset]").forEach((button) => {
+      button.classList.toggle("is-active", button.dataset.hudPreset === preset);
+    });
+  }
+
+  function selectHudCodeTab(tab) {
+    if (!HUD_CODE_TABS.includes(tab)) return;
+    document.querySelectorAll("#hud-code-tabs [data-hud-code]").forEach((button) => {
+      button.classList.toggle("is-active", button.dataset.hudCode === tab);
+    });
+    HUD_CODE_TABS.forEach((key) => {
+      const area = $(`hud-custom-${key}`);
+      if (area) area.hidden = key !== tab;
+    });
+  }
+
+  function wireHudPanel() {
+    $("hud-save").addEventListener("click", () => void saveHudConfig());
+    $("hud-refresh").addEventListener("click", () => void refreshHud());
+    $("hud-restart").addEventListener("click", () => void restartHud());
+    $("hud-reset").addEventListener("click", () => void resetHud());
+    $("hud-restore-template").addEventListener("click", () => void restoreHudTemplate());
+    $("hud-opacity").addEventListener("input", (event) => updateHudOpacityLabel(event.target.value));
+    document.querySelectorAll("#hud-position-preset [data-hud-preset]").forEach((button) => {
+      button.addEventListener("click", () => void applyHudPreset(button.dataset.hudPreset));
+    });
+    document.querySelectorAll("#hud-code-tabs [data-hud-code]").forEach((button) => {
+      button.addEventListener("click", () => selectHudCodeTab(button.dataset.hudCode));
+    });
+  }
+
   // ---------- Boot ----------
   async function boot() {
     // Restore appearance toggles from localStorage.
@@ -6441,6 +6658,8 @@
     wireSoundboard();
     void loadSoundboard();
     wireInteractivity();
+    wireHudPanel();
+    void loadHudConfig();
     renderOverlayControls();
     renderOverlayLinks();
     void refreshOverlayCustomizations();

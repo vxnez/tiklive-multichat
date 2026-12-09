@@ -171,6 +171,22 @@
         min-height: 36px;
       }
 
+      /* The viewer bar can be hidden from the dashboard filters */
+      .hud-viewer-bar[hidden] {
+        display: none;
+      }
+
+      /* Custom HTML injected from the dashboard */
+      .hud-custom:empty {
+        display: none;
+      }
+
+      .hud-custom {
+        margin-top: 8px;
+        font-size: 12px;
+        color: var(--text);
+      }
+
       .viewer-item {
         display: flex;
         align-items: center;
@@ -633,6 +649,8 @@
             <p>Esperando eventos…<br />Conecta una plataforma para ver el feed</p>
           </div>
         </div>
+        <!-- Custom HTML injected from the dashboard -->
+        <div class="hud-custom" id="hudCustom"></div>
       </div>
     </div>
 
@@ -650,7 +668,15 @@
     </div>
 
     <script type="module">
-      import { TikLive } from "/tiklive.js";
+      // The shared HUD helpers live in the client bundle (`/tiklive.js`). The import is
+      // dynamic and optional: when the bundle is missing the overlay keeps working with
+      // permissive defaults instead of breaking.
+      const hudHelpers = await import("/tiklive.js")
+        .then((mod) => ({
+          normalize: typeof mod.normalizeHudConfig === "function" ? mod.normalizeHudConfig : null,
+          allowed: typeof mod.hudEventAllowed === "function" ? mod.hudEventAllowed : null,
+        }))
+        .catch(() => ({ normalize: null, allowed: null }));
 
       // ---- Config & State ----
       const params = new URLSearchParams(location.search);
@@ -668,6 +694,8 @@
         isClickThrough: false,
         dragState: null,
         resizeState: null,
+        config: null,
+        filters: null,
       };
 
       // ---- DOM ----
@@ -678,6 +706,8 @@
       const btnClose = $("btnClose");
       const feedList = $("feedList");
       const feedEmpty = $("feedEmpty");
+      const viewerBar = $("viewerBar");
+      const customHost = $("hudCustom");
       const viewerEls = {
         total: $("totalViewers"),
         tiktok: $("viewerTiktok"),
@@ -948,7 +978,6 @@
       }
 
       function addFeedItem(event) {
-        feedEmpty.hidden = true;
         const li = renderFeedItem(event);
         feedList.insertBefore(li, feedList.firstChild);
 
@@ -956,12 +985,165 @@
         while (feedList.children.length > state.maxFeedItems) {
           feedList.lastElementChild?.remove();
         }
+        feedEmpty.hidden = true;
       }
 
       function addFeedItems(events) {
         for (const event of events) {
-          addFeedItem(event);
+          pushFeedEvent(event);
         }
+      }
+
+      // Keeps the event in memory so the feed can be re-rendered when the filters change.
+      function pushFeedEvent(event) {
+        state.feed.push(event);
+        while (state.feed.length > state.maxFeedItems) state.feed.shift();
+        if (eventAllowed(event.type)) addFeedItem(event);
+        notifyCustomHandlers(event);
+      }
+
+      function renderFeed() {
+        feedList.replaceChildren();
+        for (const event of state.feed) {
+          if (!eventAllowed(event.type)) continue;
+          feedList.insertBefore(renderFeedItem(event), feedList.firstChild);
+        }
+        while (feedList.children.length > state.maxFeedItems) {
+          feedList.lastElementChild?.remove();
+        }
+        feedEmpty.hidden = feedList.children.length > 0;
+      }
+
+      // ---- Configuration (owned by the desktop shell) ----
+      const DEFAULT_FILTERS = {
+        viewers: true,
+        chat: true,
+        gifts: true,
+        follows: true,
+        subscriptions: true,
+        shares: true,
+        special: true,
+      };
+      const customHandlers = [];
+
+      function currentFilters() {
+        return state.filters ?? DEFAULT_FILTERS;
+      }
+
+      function eventAllowed(type) {
+        if (!hudHelpers.allowed) return true;
+        try {
+          return hudHelpers.allowed(currentFilters(), type);
+        } catch (error) {
+          console.warn("[HUD] filtro inválido, el evento se muestra", error);
+          return true;
+        }
+      }
+
+      function applyCustomCss(css) {
+        let style = document.getElementById("hudCustomStyle");
+        if (!style) {
+          style = document.createElement("style");
+          style.id = "hudCustomStyle";
+          document.head.appendChild(style);
+        }
+        style.textContent = css ?? "";
+      }
+
+      function applyCustomHtml(html) {
+        if (!customHost) return;
+        try {
+          customHost.innerHTML = html ?? "";
+        } catch (error) {
+          console.error("[HUD] error en el HTML personalizado", error);
+          customHost.textContent = "";
+        }
+      }
+
+      function notifyCustomHandlers(event) {
+        for (const handler of customHandlers) {
+          try {
+            handler(event);
+          } catch (error) {
+            console.error("[HUD] error en el manejador personalizado", error);
+          }
+        }
+      }
+
+      function runCustomJs(code) {
+        if (!code || !String(code).trim()) return;
+        // The handlers are replaced on every run: re-applying the configuration must not
+        // duplicate them.
+        customHandlers.length = 0;
+        // The server sends `script-src 'self' 'unsafe-inline'`, so `new Function` (eval) is
+        // blocked. The custom code is injected as an inline <script> instead, and a failing
+        // script only reports an error: the WebSocket and the counters keep working.
+        const script = document.createElement("script");
+        script.type = "text/javascript";
+        script.dataset.hudCustom = "1";
+        script.textContent = String(code);
+        const onError = (event) => {
+          console.warn("[HUD] error en el JavaScript personalizado", event.error || event.message);
+        };
+        window.addEventListener("error", onError);
+        try {
+          (document.body || document.documentElement).appendChild(script);
+        } catch (error) {
+          console.error("[HUD] no se pudo inyectar el JavaScript personalizado", error);
+        } finally {
+          window.removeEventListener("error", onError);
+          script.remove();
+        }
+      }
+
+      // The custom JavaScript talks to the HUD through this small API.
+      window.hudApi = {
+        get config() {
+          return state.config;
+        },
+        get viewers() {
+          return state.viewers;
+        },
+        get feed() {
+          return state.feed;
+        },
+        onEvent(handler) {
+          if (typeof handler !== "function") return () => {};
+          customHandlers.push(handler);
+          return () => {
+            const index = customHandlers.indexOf(handler);
+            if (index >= 0) customHandlers.splice(index, 1);
+          };
+        },
+      };
+
+      function applyHudConfig(raw) {
+        let config = raw ?? null;
+        if (hudHelpers.normalize) {
+          try {
+            config = hudHelpers.normalize(raw);
+          } catch (error) {
+            console.warn("[HUD] configuración inválida, se usa sin normalizar", error);
+          }
+        }
+        state.config = config;
+        state.filters = { ...DEFAULT_FILTERS, ...(config?.filters ?? {}) };
+
+        const opacity = Number(config?.opacity);
+        if (Number.isFinite(opacity)) {
+          document.documentElement.style.setProperty("--hud-opacity", String(opacity));
+        }
+
+        // Click-through: the value already comes from the shell, so it is not sent back.
+        setClickThrough(config?.clickThrough === true, false);
+
+        if (viewerBar) viewerBar.hidden = state.filters.viewers === false;
+
+        applyCustomCss(config?.customCss ?? "");
+        applyCustomHtml(config?.customHtml ?? "");
+        runCustomJs(config?.customJs ?? "");
+
+        renderFeed();
       }
 
       // ---- WebSocket connection ----
@@ -1027,7 +1209,7 @@
                 continue;
 
               handleViewerUpdate(event);
-              addFeedItem(event);
+              pushFeedEvent(event);
             }
           }
         });
@@ -1051,7 +1233,7 @@
       }
 
       // ---- Click-through toggle ----
-      function setClickThrough(enabled) {
+      function setClickThrough(enabled, notify = true) {
         state.isClickThrough = enabled;
         document.body.classList.toggle("click-through", enabled);
         dragHandle.classList.toggle("hidden", enabled);
@@ -1060,6 +1242,8 @@
         btnClickThrough.title = enabled
           ? "Desactivar click-through (captura clics)"
           : "Activar click-through (atraviesa clics)";
+
+        if (!notify) return;
 
         // Notify Tauri
         if (window.__tikliveTauri?.invoke) {
@@ -1150,35 +1334,35 @@
         document.removeEventListener("mouseup", onResizeEnd);
       }
 
-      // ---- Opacity from Tauri ----
+      // ---- Opacity and configuration from Tauri ----
       window.addEventListener("message", (event) => {
         if (event.data?.type === "hud:opacity") {
           document.documentElement.style.setProperty("--hud-opacity", String(event.data.value));
         }
       });
 
-      // Also listen for Tauri events if available
-      if (window.__tikliveTauri?.listen) {
-        window.__tikliveTauri.listen("hud:opacity", (event) => {
+      // The injected bridge only exposes `invoke`, so the global Tauri API is used to
+      // listen for the events emitted by the desktop shell.
+      const tauriListen = window.__TAURI__?.event?.listen;
+      if (typeof tauriListen === "function") {
+        tauriListen("hud:opacity", (event) => {
           document.documentElement.style.setProperty("--hud-opacity", String(event.payload));
-        });
+        }).catch(() => {});
+        tauriListen("hud:config-updated", (event) => {
+          applyHudConfig(event.payload);
+        }).catch(() => {});
       }
 
       // ---- Init ----
-      // Load saved click-through state from Tauri
+      // Load the saved configuration (filters, opacity, click-through and the custom
+      // HTML/CSS/JS). A failure here never stops the overlay: it keeps the defaults.
       if (window.__tikliveTauri?.invoke) {
         window.__tikliveTauri
-          .invoke("hud_get_click_through")
-          .then((enabled) => {
-            if (enabled) setClickThrough(true);
+          .invoke("hud_get_config")
+          .then((config) => {
+            applyHudConfig(config);
           })
-          .catch(() => {});
-        window.__tikliveTauri
-          .invoke("hud_get_opacity")
-          .then((opacity) => {
-            document.documentElement.style.setProperty("--hud-opacity", String(opacity));
-          })
-          .catch(() => {});
+          .catch((error) => console.warn("[HUD] no se pudo leer la configuración", error));
       }
 
       connectWS();
