@@ -194,14 +194,20 @@ describe("HUD contract with the overlay pages", () => {
     }
   });
 
-  it("shows the HUD panel between Inicio and Multichat", async () => {
+  it("groups the sidebar in accordion categories with Actualizaciones last", async () => {
     const html = await readRepoFile("examples/overlays/multichat.html");
     const inicio = html.indexOf('data-view="inicio"');
-    const hud = html.indexOf('data-view="hud"');
     const chat = html.indexOf('data-view="chat"');
+    const hud = html.indexOf('data-view="hud"');
+    const updatesNav = html.indexOf('data-view="updates"');
     expect(inicio).toBeGreaterThan(-1);
-    expect(hud).toBeGreaterThan(inicio);
-    expect(chat).toBeGreaterThan(hud);
+    expect(chat).toBeGreaterThan(inicio);
+    expect(hud).toBeGreaterThan(chat);
+    expect(updatesNav).toBeGreaterThan(hud);
+    // The last main category is the direct access to updates, outside Configuración.
+    expect(html).toContain('data-cat="updates"');
+    expect(html).toContain('data-cat-view="updates"');
+    expect(html).toContain('data-panel="updates"');
     expect(html).toContain("HUD Flotante");
     expect(html).toContain('data-panel="hud"');
   });

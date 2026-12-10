@@ -394,4 +394,82 @@ describe("UpdateService.install", () => {
       expect(final.message).toContain("503");
     });
   });
+
+  it("reuses a fresh cached check: download after check does not hit GitHub twice", async () => {
+    await inTemp(async (tmpDir) => {
+      let listCalls = 0;
+      const service = new UpdateService({
+        currentVersion: "0.6.0",
+        listReleases: async () => {
+          listCalls += 1;
+          return await newerReleases();
+        },
+        tmpDir,
+        fetchFn: async () =>
+          new Response(streamBody([new Uint8Array(4), new Uint8Array(5)]), {
+            status: 200,
+            headers: { "content-length": "9" },
+          }),
+      });
+      const check = await service.check("stable");
+      expect(check.available).toBe(true);
+      const final = await service.install("stable");
+      expect(final.status).toBe("downloaded");
+      expect(listCalls).toBe(1);
+    });
+  });
+
+  it("surfaces a checking state before downloading when there is no cached check", async () => {
+    await inTemp(async (tmpDir) => {
+      const states: UpdateInstallState[] = [];
+      const service = new UpdateService({
+        currentVersion: "0.6.0",
+        listReleases: newerReleases,
+        tmpDir,
+        onProgress: (state) => states.push(state),
+        fetchFn: async () =>
+          new Response(streamBody([new Uint8Array(4), new Uint8Array(5)]), {
+            status: 200,
+            headers: { "content-length": "9" },
+          }),
+      });
+      const final = await service.install("stable");
+      expect(final.status).toBe("downloaded");
+      const checking = states.find((state) => state.status === "checking");
+      expect(checking).toBeDefined();
+      if (checking && checking.status !== "checking") throw new Error("unreachable");
+      expect(checking?.channel).toBe("stable");
+      // checking must arrive before any downloading update
+      const firstDownloading = states.findIndex((state) => state.status === "downloading");
+      const firstChecking = states.findIndex((state) => state.status === "checking");
+      expect(firstChecking).toBeGreaterThanOrEqual(0);
+      expect(firstChecking).toBeLessThan(firstDownloading);
+    });
+  });
+
+  it("a cached up-to-date check does not block a later fresh check after a new release", async () => {
+    await inTemp(async (tmpDir) => {
+      let current: () => ReadonlyArray<GithubRelease> = () => [
+        release("v0.6.0", false, [asset("tiklive-0.6.0-setup.exe")]),
+      ];
+      const service = new UpdateService({
+        currentVersion: "0.6.0",
+        listReleases: async () => current(),
+        tmpDir,
+        fetchFn: async () =>
+          new Response(streamBody([new Uint8Array(4), new Uint8Array(5)]), {
+            status: 200,
+            headers: { "content-length": "9" },
+          }),
+      });
+      const stale = await service.check("stable");
+      expect(stale.available).toBe(false);
+      // A newer release appears; install must re-check (no usable cache) and download it.
+      current = () => [release("v0.7.0", false, [asset("tiklive-0.7.0-setup.exe", 9, "https://download.invalid/")])];
+      const final = await service.install("stable");
+      expect(final.status).toBe("downloaded");
+      if (final.status !== "downloaded") throw new Error("unreachable");
+      expect(final.tag).toBe("v0.7.0");
+    });
+  });
 });

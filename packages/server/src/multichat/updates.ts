@@ -22,6 +22,12 @@ const RELEASES_API = `https://api.github.com/repos/${UPDATE_REPO}/releases`;
 const CANARY_TAG = /^canary-\d{8}-\d{4}$/;
 /** Cap for the JSON body of the release list (GitHub returns megabytes of notes+assets). */
 const MAX_RELEASES_BYTES = 8 * 1024 * 1024;
+/**
+ * How long a successful check stays valid for an install. Without it, pressing
+ * "Descargar" right after "Buscar actualizaciones" hits GitHub twice and the second
+ * request can rate-limit or fail, surfacing a false error in the middle of a download.
+ */
+export const CHECK_CACHE_TTL_MS = 10 * 60_000;
 
 /** Minimal shape of a GitHub release we read. */
 export interface GithubReleaseAsset {
@@ -58,6 +64,8 @@ export interface UpdateCheckResult {
 
 export type UpdateInstallState =
   | { readonly status: "idle" }
+  /** Set while an install is (re)validating the newest release before it downloads. */
+  | { readonly status: "checking"; readonly channel: UpdateChannel }
   | {
       readonly status: "downloading";
       readonly tag: string;
@@ -213,6 +221,9 @@ export class UpdateService {
   #state: UpdateInstallState = { status: "idle" };
   #busy = false;
   #checking = false;
+  /** Last successful check, reused by install() while it is fresh (see CHECK_CACHE_TTL_MS). */
+  #lastCheck: { readonly channel: UpdateChannel; readonly result: UpdateCheckResult; readonly at: number } | null =
+    null;
 
   constructor(deps: UpdateServiceDeps) {
     this.#deps = {
@@ -308,7 +319,7 @@ export class UpdateService {
       }
       const asset = pickInstaller(release);
       const available = isNewerTag(release.tag_name, currentVersion, channel) && asset !== undefined;
-      return {
+      const result: UpdateCheckResult = {
         available,
         channel,
         currentVersion,
@@ -321,6 +332,10 @@ export class UpdateService {
           ? { assetName: asset.name, assetSize: asset.size, downloadUrl: asset.browser_download_url }
           : { error: "El release no incluye un instalador de Windows." }),
       };
+      // Cache an actionable result so a download started right after this check does not
+      // query GitHub a second time (see #resolveCheck).
+      if (available && asset) this.#lastCheck = { channel, result, at: Date.now() };
+      return result;
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : String(cause);
       return {
@@ -346,9 +361,30 @@ export class UpdateService {
     });
   }
 
+  /**
+   * The check an install should trust. A fresh cached result avoids a second GitHub request
+   * right after "Buscar actualizaciones" (rate limits there surfaced as false download errors);
+   * otherwise the state moves to "checking" so the dashboard shows real progress instead of
+   * reading "idle" as a failure while the network check is still running.
+   */
+  async #resolveCheck(channel: UpdateChannel): Promise<UpdateCheckResult> {
+    const cached = this.#lastCheck;
+    if (
+      cached &&
+      cached.channel === channel &&
+      cached.result.available &&
+      cached.result.downloadUrl &&
+      Date.now() - cached.at <= CHECK_CACHE_TTL_MS
+    ) {
+      return cached.result;
+    }
+    this.#setState({ status: "checking", channel });
+    return this.check(channel);
+  }
+
   /** Downloads the installer, updating `state` as it goes. Never throws: failures land in state. */
   async install(channel: UpdateChannel): Promise<UpdateInstallState> {
-    const check = await this.check(channel);
+    const check = await this.#resolveCheck(channel);
     const tag = check.latestTag;
     const assetName = check.assetName;
     const downloadUrl = check.downloadUrl;

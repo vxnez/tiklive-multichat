@@ -11,6 +11,7 @@ description = "Grants the native commands of the app: WASAPI audio, floating HUD
 commands.allow = [
   # Auto-updater
   "install_update_package",
+  "open_installer_folder",
   # Native WASAPI audio
   "audio_play",
   "audio_skip",
@@ -60,6 +61,7 @@ identifier = "default"
 description = "Same as allow-tiklive-app: the app has a single permission set."
 commands.allow = [
   "install_update_package",
+  "open_installer_folder",
   "audio_play",
   "audio_skip",
   "audio_clear",

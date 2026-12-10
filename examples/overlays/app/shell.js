@@ -120,6 +120,15 @@ export const NAV = Object.freeze([
   { id: "settings", label: "Settings", href: "/settings.html", icon: "settings" },
 ]);
 
+// Sidebar categories. Each group expands to show its pages; the group holding the
+// current page starts open. "updates" is always the LAST category (desktop only) so
+// updates are reachable without going through Settings.
+const NAV_GROUPS = Object.freeze([
+  { id: "general", label: "General", items: ["dashboard", "viewers"] },
+  { id: "content", label: "Contenido", items: ["actions", "media", "overlays"] },
+  { id: "system", label: "Sistema", items: ["settings"] },
+]);
+
 export const THEME_SNIPPET =
   '<script>try{var t=localStorage.getItem("tiklive.theme");document.documentElement.dataset.theme=t==="light"||t==="dark"?t:"system"}catch{}</script>';
 
@@ -203,16 +212,27 @@ function makeUpdatesShim() {
           message: String(error?.message ?? error),
         });
       }
+      // The server may still be preparing (checking the release, resolving the asset):
+      // "idle"/"checking" are pending states, not errors. Only a real "error" state, the
+      // deadline or three consecutive lost polls stop the wait.
+      const deadline = Date.now() + 90_000;
+      let failures = 0;
       for (;;) {
         let s;
         try {
           s = await api("/api/updates/status");
+          failures = 0;
         } catch (error) {
-          return setState({
-            status: "error",
-            errorContext: "download",
-            message: String(error?.message ?? error),
-          });
+          failures += 1;
+          if (failures >= 3) {
+            return setState({
+              status: "error",
+              errorContext: "download",
+              message: `Sin respuesta del servidor: ${String(error?.message ?? error)}`,
+            });
+          }
+          await sleep(1000);
+          continue;
         }
         if (s.status === "downloading") {
           const mb = (n) => (n / 1024 / 1024).toFixed(1);
@@ -235,11 +255,22 @@ function makeUpdatesShim() {
             message: `Instalador listo: ${s.assetName}`,
           });
         }
-        return setState({
-          status: "error",
-          errorContext: s.phase ?? "download",
-          message: s.message ?? "Error al descargar.",
-        });
+        if (s.status === "error") {
+          return setState({
+            status: "error",
+            errorContext: s.phase ?? "download",
+            message: s.message ?? "Error al descargar.",
+          });
+        }
+        if (Date.now() > deadline) {
+          return setState({
+            status: "error",
+            errorContext: "download",
+            message: "La descarga no empezó a tiempo. Vuelve a intentarlo.",
+          });
+        }
+        setState({ status: "downloading", downloadPercent: 0, message: "Preparando descarga…" });
+        await sleep(1000);
       }
     },
     async install() {
@@ -287,6 +318,7 @@ function installDesktopBridge() {
       window.open(url, "_blank", "noopener");
     },
     installUpdatePackage: (path) => tauri.invoke("install_update_package", { path }),
+    openInstallerFolder: (path) => tauri.invoke("open_installer_folder", { path }),
     updates: makeUpdatesShim(),
   };
 }
@@ -894,9 +926,15 @@ function updateLabel(s) {
   return "Retry update";
 }
 
-function updateButton() {
-  const updates = window.tikliveDesktop.updates;
+function updatePanel() {
+  const bridge = window.tikliveDesktop;
+  const updates = bridge.updates;
   const button = el("button", { type: "button", class: "btn btn-primary update", hidden: true });
+  const openFolder = el(
+    "button",
+    { type: "button", class: "btn btn-ghost btn-small update-folder", hidden: true },
+    "Abrir carpeta",
+  );
   let state;
 
   const render = (s) => {
@@ -906,6 +944,8 @@ function updateButton() {
     button.disabled = busy;
     button.textContent = updateLabel(s);
     button.title = s.status === "error" || s.errorContext === "install" ? (s.message ?? "") : "";
+    // Once the installer is on disk, reveal it without waiting for the restart.
+    openFolder.hidden = !(s.status === "downloaded" && s.downloadedPath && bridge.openInstallerFolder);
   };
 
   button.addEventListener("click", async () => {
@@ -917,6 +957,22 @@ function updateButton() {
       if (confirm(`Restart tiklive to install v${version}? Live connections will drop briefly.`)) {
         await updates.install();
       }
+    }
+  });
+
+  openFolder.addEventListener("click", async () => {
+    const filePath = state?.downloadedPath;
+    if (!filePath) return;
+    openFolder.disabled = true;
+    openFolder.textContent = "Abriendo…";
+    try {
+      await bridge.openInstallerFolder(filePath);
+      toast("Installer folder opened.");
+    } catch (error) {
+      toast(`Could not open the folder: ${error?.message ?? error}`, { error: true });
+    } finally {
+      openFolder.disabled = false;
+      openFolder.textContent = "Abrir carpeta";
     }
   });
 
@@ -933,7 +989,7 @@ function updateButton() {
       if (!pushed) render(s);
     })
     .catch(() => {});
-  return button;
+  return el("div", { class: "update-panel" }, button, openFolder);
 }
 
 // The sidebar's player: sound on/off, volume, what's playing, skip and clear.
@@ -1061,22 +1117,72 @@ function buildSidebar(sidebar, page) {
   );
   sidebarAccount = account;
 
-  const nav = el(
-    "nav",
-    { class: "nav", "aria-label": "Pages" },
-    ...NAV.map((item) =>
-      el(
-        "a",
-        {
-          class: "nav-link",
-          href: withToken(item.href),
-          "aria-current": item.id === page ? "page" : false,
-        },
-        icon(item.icon, 18),
-        el("span", {}, item.label),
-      ),
-    ),
-  );
+  const nav = el("nav", { class: "nav", "aria-label": "Pages" });
+  const links = new Map(NAV.map((item) => [item.id, item]));
+
+  const closeOthers = (group) => {
+    for (const other of nav.querySelectorAll(".nav-group")) {
+      if (other === group) continue;
+      other.classList.remove("is-open");
+      other.querySelector(".nav-group-toggle")?.setAttribute("aria-expanded", "false");
+      const items = other.querySelector(".nav-group-items");
+      if (items) items.hidden = true;
+    }
+  };
+
+  const makeGroup = (groupId, label, body, initiallyOpen) => {
+    const toggle = el(
+      "button",
+      {
+        type: "button",
+        class: "nav-group-toggle",
+        "aria-expanded": String(initiallyOpen),
+        "aria-controls": `nav-group-${groupId}`,
+      },
+      el("span", { class: "nav-group-label" }, label),
+      icon("arrowDown", 14),
+    );
+    body.id = `nav-group-${groupId}`;
+    body.hidden = !initiallyOpen;
+    const group = el("div", { class: `nav-group nav-group-${groupId}` }, toggle, body);
+    if (initiallyOpen) group.classList.add("is-open");
+    toggle.addEventListener("click", () => {
+      const open = !group.classList.contains("is-open");
+      if (open) closeOthers(group);
+      group.classList.toggle("is-open", open);
+      toggle.setAttribute("aria-expanded", String(open));
+      body.hidden = !open;
+    });
+    nav.append(group);
+    return group;
+  };
+
+  for (const meta of NAV_GROUPS) {
+    const body = el(
+      "div",
+      { class: "nav-group-items" },
+      ...meta.items
+        .map((id) => links.get(id))
+        .filter(Boolean)
+        .map((item) =>
+          el(
+            "a",
+            {
+              class: "nav-link",
+              href: withToken(item.href),
+              "aria-current": item.id === page ? "page" : false,
+            },
+            icon(item.icon, 18),
+            el("span", {}, item.label),
+          ),
+        ),
+    );
+    makeGroup(meta.id, meta.label, body, meta.items.includes(page));
+  }
+  // "Updates" is the last main category: reachable directly, never buried in Settings.
+  if (isDesktop) {
+    makeGroup("updates", "Updates", el("div", { class: "nav-group-items" }, updatePanel()), true);
+  }
 
   const parts = [
     el(
@@ -1089,7 +1195,7 @@ function buildSidebar(sidebar, page) {
     el("div", { class: "sb-spacer" }),
   ];
   if (isDesktop) {
-    parts.push(playerPanel(), updateButton());
+    parts.push(playerPanel());
   }
   sidebar.replaceChildren(...parts);
   renderAccount();

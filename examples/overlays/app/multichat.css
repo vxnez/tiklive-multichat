@@ -200,6 +200,60 @@ small {
   color: var(--badge-ink);
 }
 
+/* Categorías desplegables de la barra lateral (acordeón). */
+.nav-cat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 4px 0;
+}
+.nav-cat-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+.nav-cat-toggle:hover {
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+}
+.nav-cat-toggle svg {
+  width: 13px;
+  height: 13px;
+  fill: currentColor;
+  opacity: 0.7;
+  transition: transform 0.18s ease;
+}
+.nav-cat.is-open .nav-cat-toggle svg.nav-cat-chevron {
+  transform: rotate(180deg);
+}
+.nav-cat-label {
+  flex: 1;
+  min-width: 0;
+}
+.nav-cat-items {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 10px;
+}
+.nav-cat-items[hidden] {
+  display: none;
+}
+
 .sidebar-foot {
   margin-top: auto;
   display: flex;
@@ -2418,6 +2472,16 @@ input[type="range"] {
   }
   .nav-item {
     justify-content: center;
+  }
+  /* Sidebar estrecha: sin encabezados de categoría, secciones siempre abiertas. */
+  .nav-cat-toggle {
+    display: none;
+  }
+  .nav-cat,
+  .nav-cat-items,
+  .nav-cat-items[hidden] {
+    display: flex;
+    padding-left: 0;
   }
   .sidebar-foot {
     justify-content: center;

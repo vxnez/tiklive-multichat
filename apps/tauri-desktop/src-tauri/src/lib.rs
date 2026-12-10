@@ -191,6 +191,7 @@ pub fn run() {
         .manage(audio::NativeAudio::new(port))
         .invoke_handler(tauri::generate_handler![
             updates::install_update_package,
+            updates::open_installer_folder,
             audio::audio_play,
             audio::audio_skip,
             audio::audio_clear,
@@ -254,21 +255,27 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             let label = window.label().to_string();
-            // Persist HUD window position/size when moved/resized.
+            // Persist HUD window position/size when moved/resized. The OS reports physical
+            // pixels, but the settings (and every set_position/set_size call) are logical,
+            // so they are converted here or the overlay would drift on scaled displays.
             if label == "hud-overlay" {
                 if let WindowEvent::Moved(position) = event {
                     let app = window.app_handle();
+                    let scale = window.scale_factor().unwrap_or(1.0);
+                    let logical = position.to_logical(scale);
                     let state = app.state::<DesktopState>();
                     let mut hud = state.hud.lock().unwrap();
-                    hud.x = position.x as f64;
-                    hud.y = position.y as f64;
+                    hud.x = logical.x;
+                    hud.y = logical.y;
                     save_hud_settings(&app, &hud);
                 } else if let WindowEvent::Resized(size) = event {
                     let app = window.app_handle();
+                    let scale = window.scale_factor().unwrap_or(1.0);
+                    let logical = size.to_logical::<f64>(scale);
                     let state = app.state::<DesktopState>();
                     let mut hud = state.hud.lock().unwrap();
-                    hud.width = size.width as f64;
-                    hud.height = size.height as f64;
+                    hud.width = logical.width;
+                    hud.height = logical.height;
                     save_hud_settings(&app, &hud);
                 }
                 return;
@@ -760,6 +767,20 @@ mod tests {
             assert!(
                 LIB_SOURCE.contains(&format!("hud::{command},")),
                 "the HUD command {command} is not registered in the invoke handler"
+            );
+        }
+    }
+
+    #[test]
+    fn update_commands_are_registered_and_allowed() {
+        for command in ["install_update_package", "open_installer_folder"] {
+            assert!(
+                PERMISSIONS.contains(&format!("\"{command}\"")),
+                "the update command {command} is not authorized in permissions/tiklive.toml"
+            );
+            assert!(
+                LIB_SOURCE.contains(&format!("updates::{command},")),
+                "the update command {command} is not registered in the invoke handler"
             );
         }
     }

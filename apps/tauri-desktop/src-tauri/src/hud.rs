@@ -67,30 +67,34 @@ pub async fn hud_set_position(
     drop(hud);
 
     if let Some(window) = app.get_webview_window(HUD_WINDOW_LABEL) {
-        let _ = window.set_position(tauri::Position::Physical(tauri::PhysicalPosition {
-            x: x as i32,
-            y: y as i32,
-        }));
-        let _ = window.set_size(tauri::Size::Physical(tauri::PhysicalSize {
-            width: width as u32,
-            height: height as u32,
+        // The settings are logical pixels (the builder, the dashboard form and the overlay's
+        // drag handler all use CSS px); applying them as physical drifted the window on
+        // displays with scaling.
+        let _ = window.set_position(tauri::Position::Logical(tauri::LogicalPosition { x, y }));
+        let _ = window.set_size(tauri::Size::Logical(tauri::LogicalSize {
+            width,
+            height,
         }));
     }
 
     save_settings(&app, &settings)
 }
 
-/// Gets the current HUD overlay window position and size.
+/// Gets the current HUD overlay window position and size (logical pixels, matching the
+/// persisted settings; the OS reports physical).
 #[tauri::command]
 pub fn hud_get_position(app: AppHandle) -> HudPosition {
     if let Some(window) = app.get_webview_window(HUD_WINDOW_LABEL) {
         if let Ok(pos) = window.outer_position() {
             if let Ok(size) = window.outer_size() {
+                let scale = window.scale_factor().unwrap_or(1.0);
+                let pos = pos.to_logical(scale);
+                let size = size.to_logical::<f64>(scale);
                 return HudPosition {
-                    x: pos.x as f64,
-                    y: pos.y as f64,
-                    width: size.width as f64,
-                    height: size.height as f64,
+                    x: pos.x,
+                    y: pos.y,
+                    width: size.width,
+                    height: size.height,
                 };
             }
         }
@@ -228,14 +232,14 @@ async fn apply_settings_to_window(app: &AppHandle, settings: &HudSettings) -> Re
     }
 
     if let Some(window) = app.get_webview_window(HUD_WINDOW_LABEL) {
-        // Apply position and size
-        let _ = window.set_position(tauri::Position::Physical(tauri::PhysicalPosition {
-            x: settings.x as i32,
-            y: settings.y as i32,
+        // Apply position and size (logical, like every other geometry call here).
+        let _ = window.set_position(tauri::Position::Logical(tauri::LogicalPosition {
+            x: settings.x,
+            y: settings.y,
         }));
-        let _ = window.set_size(tauri::Size::Physical(tauri::PhysicalSize {
-            width: settings.width as u32,
-            height: settings.height as u32,
+        let _ = window.set_size(tauri::Size::Logical(tauri::LogicalSize {
+            width: settings.width,
+            height: settings.height,
         }));
         
         // Apply click-through
@@ -280,13 +284,13 @@ pub async fn hud_refresh(app: AppHandle) -> Result<(), String> {
         // Re-apply settings after navigation so the reload keeps the same geometry.
         let _ = window.set_ignore_cursor_events(settings.click_through);
         let _ = window.set_always_on_top(settings.always_on_top);
-        let _ = window.set_size(tauri::Size::Physical(tauri::PhysicalSize {
-            width: settings.width as u32,
-            height: settings.height as u32,
+        let _ = window.set_size(tauri::Size::Logical(tauri::LogicalSize {
+            width: settings.width,
+            height: settings.height,
         }));
-        let _ = window.set_position(tauri::Position::Physical(tauri::PhysicalPosition {
-            x: settings.x as i32,
-            y: settings.y as i32,
+        let _ = window.set_position(tauri::Position::Logical(tauri::LogicalPosition {
+            x: settings.x,
+            y: settings.y,
         }));
         let _ = window.emit("hud:opacity", settings.opacity);
         let _ = window.emit("hud:config-updated", &settings);
@@ -337,13 +341,13 @@ pub async fn rebuild_hud_window(
 
     if let Some(window) = app.get_webview_window(HUD_WINDOW_LABEL) {
         let _ = window.unminimize();
-        let _ = window.set_size(tauri::Size::Physical(tauri::PhysicalSize {
-            width: settings.width as u32,
-            height: settings.height as u32,
+        let _ = window.set_size(tauri::Size::Logical(tauri::LogicalSize {
+            width: settings.width,
+            height: settings.height,
         }));
-        let _ = window.set_position(tauri::Position::Physical(tauri::PhysicalPosition {
-            x: settings.x as i32,
-            y: settings.y as i32,
+        let _ = window.set_position(tauri::Position::Logical(tauri::LogicalPosition {
+            x: settings.x,
+            y: settings.y,
         }));
         let _ = window.set_always_on_top(settings.always_on_top);
         let _ = window.set_ignore_cursor_events(settings.click_through);
@@ -541,13 +545,13 @@ pub fn show_hud_window(app: &AppHandle) -> Result<(), String> {
         // A minimized or clipped window only comes back when the size, the position and
         // the visibility are pushed again.
         let _ = window.unminimize();
-        let _ = window.set_size(tauri::Size::Physical(tauri::PhysicalSize {
-            width: settings.width as u32,
-            height: settings.height as u32,
+        let _ = window.set_size(tauri::Size::Logical(tauri::LogicalSize {
+            width: settings.width,
+            height: settings.height,
         }));
-        let _ = window.set_position(tauri::Position::Physical(tauri::PhysicalPosition {
-            x: settings.x as i32,
-            y: settings.y as i32,
+        let _ = window.set_position(tauri::Position::Logical(tauri::LogicalPosition {
+            x: settings.x,
+            y: settings.y,
         }));
         let _ = window.set_always_on_top(settings.always_on_top);
         let _ = window.set_ignore_cursor_events(settings.click_through);
@@ -566,14 +570,18 @@ pub fn hide_hud_window(app: &AppHandle) -> Result<(), String> {
         let _ = window.hide();
     }
 
-    // Update settings
+    // Update settings and let the webview (and any listener) know the overlay is off,
+    // so the dashboard's visibility badge stops lying after a close from the HUD itself.
     let state = app.state::<DesktopState>();
-    let mut hud = state.hud.lock().unwrap();
-    hud.visible = false;
-    drop(hud);
-    save_settings(app, &state.hud.lock().unwrap())?;
-
-    Ok(())
+    let settings = {
+        let mut hud = state.hud.lock().unwrap();
+        hud.visible = false;
+        hud.clone()
+    };
+    if let Some(window) = app.get_webview_window(HUD_WINDOW_LABEL) {
+        let _ = window.emit("hud:config-updated", &settings);
+    }
+    save_settings(app, &settings)
 }
 
 /// Path to the HUD settings file.

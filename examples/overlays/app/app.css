@@ -378,6 +378,56 @@ a.profile-link:hover {
 .nav-link svg {
   flex: none;
 }
+.nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 4px;
+}
+.nav-group-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted-2, var(--muted));
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.nav-group-toggle:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.nav-group-toggle svg {
+  flex: none;
+  transition: transform 0.15s ease;
+}
+.nav-group.is-open .nav-group-toggle svg {
+  transform: rotate(180deg);
+}
+.nav-group-items {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 8px;
+}
+.nav-group-items[hidden] {
+  display: none;
+}
+.update-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px 2px 2px;
+}
 .sb-spacer {
   flex: 1 0 16px;
 }

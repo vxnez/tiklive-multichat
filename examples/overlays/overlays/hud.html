@@ -503,6 +503,29 @@
           --line-strong: rgba(255, 255, 255, 0.5);
         }
       }
+      .hud-toast {
+        position: fixed;
+        left: 50%;
+        bottom: 14px;
+        transform: translateX(-50%);
+        z-index: 20;
+        padding: 6px 12px;
+        border-radius: 8px;
+        background: rgba(10, 12, 20, 0.92);
+        color: #fff;
+        font-size: 12px;
+        max-width: 90%;
+        text-align: center;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 0.2s ease;
+      }
+      .hud-toast.show {
+        opacity: 1;
+      }
+      .hud-toast.error {
+        background: rgba(190, 40, 60, 0.94);
+      }
     </style>
   </head>
   <body>
@@ -559,6 +582,7 @@
         </button>
       </div>
     </div>
+    <div class="hud-toast" id="hudToast" role="status" aria-live="polite"></div>
 
     <div class="hud-container">
       <div class="hud-content">
@@ -1232,6 +1256,18 @@
         setTimeout(connectWS, delay);
       }
 
+      let hudToastTimer = null;
+      /** Muestra un aviso breve dentro del HUD; los fallos de IPC dejan de ser silenciosos. */
+      function hudNotice(text, kind = "info") {
+        const toast = document.getElementById("hudToast");
+        if (!toast) return;
+        toast.textContent = text;
+        toast.classList.toggle("error", kind === "error");
+        toast.classList.add("show");
+        if (hudToastTimer) clearTimeout(hudToastTimer);
+        hudToastTimer = setTimeout(() => toast.classList.remove("show"), 2500);
+      }
+
       // ---- Click-through toggle ----
       function setClickThrough(enabled, notify = true) {
         state.isClickThrough = enabled;
@@ -1249,7 +1285,11 @@
         if (window.__tikliveTauri?.invoke) {
           window.__tikliveTauri
             .invoke("hud_set_click_through", { clickThrough: enabled })
-            .catch(console.error);
+            .catch((error) => {
+              console.error("[HUD] hud_set_click_through", error);
+              hudNotice("No se pudo cambiar el click-through.", "error");
+              setClickThrough(!enabled, false);
+            });
         }
       }
 
@@ -1260,7 +1300,12 @@
       // ---- Close button ----
       btnClose.addEventListener("click", () => {
         if (window.__tikliveTauri?.invoke) {
-          window.__tikliveTauri.invoke("hud_hide").catch(console.error);
+          window.__tikliveTauri.invoke("hud_hide").catch((error) => {
+            console.error("[HUD] hud_hide", error);
+            hudNotice("No se pudo ocultar el HUD.", "error");
+          });
+        } else {
+          hudNotice("Usa la app de escritorio para cerrar el HUD.");
         }
       });
 
@@ -1286,7 +1331,9 @@
               width: window.outerWidth,
               height: window.outerHeight,
             })
-            .catch(() => {});
+            .catch(() => {
+              state.moveFailed = true;
+            });
         }
         state.dragState.startX = e.screenX;
         state.dragState.startY = e.screenY;
@@ -1296,6 +1343,10 @@
         state.dragState = null;
         document.removeEventListener("mousemove", onDragMove);
         document.removeEventListener("mouseup", onDragEnd);
+        if (state.moveFailed) {
+          state.moveFailed = false;
+          hudNotice("El HUD no se pudo mover de forma nativa.", "error");
+        }
       }
 
       // ---- Resize handle ----
@@ -1324,7 +1375,9 @@
               width: newW,
               height: newH,
             })
-            .catch(() => {});
+            .catch(() => {
+              state.resizeFailed = true;
+            });
         }
       }
 
@@ -1332,6 +1385,10 @@
         state.resizeState = null;
         document.removeEventListener("mousemove", onResizeMove);
         document.removeEventListener("mouseup", onResizeEnd);
+        if (state.resizeFailed) {
+          state.resizeFailed = false;
+          hudNotice("El HUD no se pudo redimensionar de forma nativa.", "error");
+        }
       }
 
       // ---- Opacity and configuration from Tauri ----
@@ -1362,7 +1419,10 @@
           .then((config) => {
             applyHudConfig(config);
           })
-          .catch((error) => console.warn("[HUD] no se pudo leer la configuración", error));
+          .catch((error) => {
+            console.warn("[HUD] no se pudo leer la configuración", error);
+            hudNotice("No se pudo leer la configuración del HUD; se usan valores por defecto.", "error");
+          });
       }
 
       connectWS();

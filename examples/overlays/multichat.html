@@ -534,66 +534,133 @@
           <div class="brand-text"><strong>TikLive</strong><span>Multichat</span></div>
         </div>
         <nav class="nav" id="nav" aria-label="Secciones">
-          <button class="nav-item is-active" data-view="inicio" type="button">
-            <span class="nav-badge tone-azure"
-              ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-home"></use></svg
-            ></span>
-            <span>Inicio</span>
-          </button>
-          <button class="nav-item" data-view="hud" type="button">
-            <span class="nav-badge tone-violet"
-              ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-monitor"></use></svg
-            ></span>
-            <span>HUD Flotante</span>
-          </button>
-          <button class="nav-item" data-view="chat" type="button">
-            <span class="nav-badge tone-azure"
-              ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-chat"></use></svg
-            ></span>
-            <span>Multichat</span>
-          </button>
-          <button class="nav-item" data-view="alertas" type="button">
-            <span class="nav-badge tone-amber"
-              ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-bell"></use></svg
-            ></span>
-            <span>Alertas y eventos</span>
-          </button>
-          <button class="nav-item" data-view="obs" type="button">
-            <span class="nav-badge tone-indigo"
-              ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-video"></use></svg
-            ></span>
-            <span>OBS Studio</span>
-          </button>
-          <button class="nav-item" data-view="stats" type="button">
-            <span class="nav-badge tone-violet"
-              ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-bars"></use></svg
-            ></span>
-            <span>Estadísticas</span>
-          </button>
-          <button class="nav-item" data-view="points" type="button">
-            <span class="nav-badge tone-amber"
-              ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-award"></use></svg
-            ></span>
-            <span>Puntos y rankings</span>
-          </button>
-          <button class="nav-item" data-view="interactividad" type="button">
-            <span class="nav-badge tone-violet"
-              ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-gamepad"></use></svg
-            ></span>
-            <span>Interactividad</span>
-          </button>
-          <button class="nav-item" data-view="config" type="button">
-            <span class="nav-badge tone-slate"
-              ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-settings"></use></svg
-            ></span>
-            <span>Configuración</span>
-          </button>
-          <a class="nav-item" href="/" title="Panel original de TikLive con todas sus funciones">
-            <span class="nav-badge tone-slate"
-              ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-grid"></use></svg
-            ></span>
-            <span>Panel clásico</span>
-          </a>
+          <div class="nav-cat is-open" data-cat="general">
+            <button
+              class="nav-cat-toggle"
+              type="button"
+              aria-expanded="true"
+              aria-controls="nav-cat-general"
+            >
+              <span class="nav-cat-label">General</span>
+              <svg class="nav-cat-chevron" viewBox="0 0 24 24" aria-hidden="true">
+                <use href="#mod-chevron-down"></use>
+              </svg>
+            </button>
+            <div class="nav-cat-items" id="nav-cat-general">
+              <button class="nav-item is-active" data-view="inicio" type="button">
+                <span class="nav-badge tone-azure"
+                  ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-home"></use></svg
+                ></span>
+                <span>Inicio</span>
+              </button>
+              <button class="nav-item" data-view="chat" type="button">
+                <span class="nav-badge tone-azure"
+                  ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-chat"></use></svg
+                ></span>
+                <span>Multichat</span>
+              </button>
+              <button class="nav-item" data-view="alertas" type="button">
+                <span class="nav-badge tone-amber"
+                  ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-bell"></use></svg
+                ></span>
+                <span>Alertas y eventos</span>
+              </button>
+            </div>
+          </div>
+          <div class="nav-cat" data-cat="herramientas">
+            <button
+              class="nav-cat-toggle"
+              type="button"
+              aria-expanded="false"
+              aria-controls="nav-cat-herramientas"
+            >
+              <span class="nav-cat-label">Herramientas</span>
+              <svg class="nav-cat-chevron" viewBox="0 0 24 24" aria-hidden="true">
+                <use href="#mod-chevron-down"></use>
+              </svg>
+            </button>
+            <div class="nav-cat-items" id="nav-cat-herramientas" hidden>
+              <button class="nav-item" data-view="hud" type="button">
+                <span class="nav-badge tone-violet"
+                  ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-monitor"></use></svg
+                ></span>
+                <span>HUD Flotante</span>
+              </button>
+              <button class="nav-item" data-view="obs" type="button">
+                <span class="nav-badge tone-indigo"
+                  ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-video"></use></svg
+                ></span>
+                <span>OBS Studio</span>
+              </button>
+              <button class="nav-item" data-view="stats" type="button">
+                <span class="nav-badge tone-violet"
+                  ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-bars"></use></svg
+                ></span>
+                <span>Estadísticas</span>
+              </button>
+              <button class="nav-item" data-view="points" type="button">
+                <span class="nav-badge tone-amber"
+                  ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-award"></use></svg
+                ></span>
+                <span>Puntos y rankings</span>
+              </button>
+              <button class="nav-item" data-view="interactividad" type="button">
+                <span class="nav-badge tone-violet"
+                  ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-gamepad"></use></svg
+                ></span>
+                <span>Interactividad</span>
+              </button>
+            </div>
+          </div>
+          <div class="nav-cat" data-cat="sistema">
+            <button
+              class="nav-cat-toggle"
+              type="button"
+              aria-expanded="false"
+              aria-controls="nav-cat-sistema"
+            >
+              <span class="nav-cat-label">Sistema</span>
+              <svg class="nav-cat-chevron" viewBox="0 0 24 24" aria-hidden="true">
+                <use href="#mod-chevron-down"></use>
+              </svg>
+            </button>
+            <div class="nav-cat-items" id="nav-cat-sistema" hidden>
+              <button class="nav-item" data-view="config" type="button">
+                <span class="nav-badge tone-slate"
+                  ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-settings"></use></svg
+                ></span>
+                <span>Configuración</span>
+              </button>
+              <a class="nav-item" href="/" title="Panel original de TikLive con todas sus funciones">
+                <span class="nav-badge tone-slate"
+                  ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-grid"></use></svg
+                ></span>
+                <span>Panel clásico</span>
+              </a>
+            </div>
+          </div>
+          <div class="nav-cat" data-cat="updates">
+            <button
+              class="nav-cat-toggle"
+              type="button"
+              data-cat-view="updates"
+              aria-expanded="false"
+              aria-controls="nav-cat-updates"
+            >
+              <span class="nav-cat-label">Actualizaciones</span>
+              <svg class="nav-cat-chevron" viewBox="0 0 24 24" aria-hidden="true">
+                <use href="#mod-chevron-down"></use>
+              </svg>
+            </button>
+            <div class="nav-cat-items" id="nav-cat-updates" hidden>
+              <button class="nav-item" data-view="updates" type="button">
+                <span class="nav-badge tone-slate"
+                  ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-refresh"></use></svg
+                ></span>
+                <span>Actualizaciones</span>
+              </button>
+            </div>
+          </div>
         </nav>
         <div class="sidebar-foot">
           <span class="dot" id="server-dot"></span>
@@ -2584,10 +2651,6 @@
                   <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-hard-drive"></use></svg
                   >Almacenamiento
                 </button>
-                <button data-config-tab="actualizaciones" type="button">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-refresh"></use></svg
-                  >Actualizaciones
-                </button>
               </nav>
               <div class="config-panels">
                 <article class="card config-panel is-active" data-config-panel="cuentas">
@@ -2917,21 +2980,24 @@
                   </div>
                   <p class="save-state" id="backup-note" role="status" aria-live="polite" hidden></p>
                 </article>
-
-                <article class="card config-panel" data-config-panel="actualizaciones">
-                  <h2>
-                    <span class="module-badge tone-indigo"
-                      ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-refresh"></use></svg></span
-                    >Actualizaciones
-                  </h2>
-                  <p class="card-note">
-                    Compara tu versión con las publicaciones de GitHub del canal elegido (Estable o Canary),
-                    descarga el instalador de Windows y lo ejecuta al reiniciar desde la app de escritorio.
-                  </p>
-                  <div id="updates-panel"><p class="card-note">Cargando panel de actualizaciones…</p></div>
-                </article>
               </div>
             </div>
+          </section>
+
+          <section class="view" data-panel="updates">
+            <article class="card">
+              <h2>
+                <span class="module-badge tone-indigo"
+                  ><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mod-refresh"></use></svg></span
+                >Actualizaciones
+              </h2>
+              <p class="card-note">
+                Compara tu versión con las publicaciones de GitHub del canal elegido (Estable o Canary),
+                descarga el instalador de Windows y ejecútalo desde la app de escritorio sin cerrar la
+                aplicación manualmente.
+              </p>
+              <div id="updates-panel"><p class="card-note">Cargando panel de actualizaciones…</p></div>
+            </article>
           </section>
         </main>
       </div>

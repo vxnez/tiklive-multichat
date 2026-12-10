@@ -169,9 +169,28 @@
     points: ["Puntos y rankings", "Lealtad de la comunidad de TikTok."],
     interactividad: ["Interactividad", "Encuestas por chat, ruleta de premios y tienda de canjes."],
     config: ["Configuración", "Cuentas, conexiones, chat, apariencia y almacenamiento."],
+    updates: ["Actualizaciones", "Compara con GitHub, descarga e instala el instalador de Windows."],
   };
 
   // ---------- Navigation ----------
+  // The sidebar groups sections in collapsible categories. Opening a view also opens
+  // its category (accordion: only one category expanded at a time).
+  function setCategory(cat, open) {
+    const toggle = cat.querySelector(".nav-cat-toggle");
+    const items = cat.querySelector(".nav-cat-items");
+    cat.classList.toggle("is-open", open);
+    if (toggle) toggle.setAttribute("aria-expanded", open ? "true" : "false");
+    if (items) items.hidden = !open;
+  }
+
+  function syncNavCats(view) {
+    const active = document.querySelector(`#nav [data-view="${view}"]`);
+    document.querySelectorAll("#nav .nav-cat").forEach((cat) => {
+      const owns = Boolean(active && active.closest(".nav-cat") === cat);
+      setCategory(cat, owns);
+    });
+  }
+
   function showView(view) {
     state.view = view;
     document.querySelectorAll("[data-panel]").forEach((panel) => {
@@ -180,19 +199,39 @@
     document.querySelectorAll("#nav [data-view]").forEach((button) => {
       button.classList.toggle("is-active", button.dataset.view === view);
     });
+    syncNavCats(view);
     const meta = VIEW_META[view] || VIEW_META.inicio;
     $("view-title").textContent = meta[0];
     $("view-subtitle").textContent = meta[1];
     if (view === "points") loadPoints();
-    if (view === "hud") void loadHudConfig();
+    if (view === "hud") {
+      void loadHudConfig();
+      startHudSync();
+    } else stopHudSync();
     if (view === "interactividad") void loadInteractivity();
     if (view === "obs" && state.status && state.status.obs.state === "connected") loadScenes();
     if (view === "obs") mountOverlayPreview();
     else unloadOverlayPreview();
+    if (view === "updates") void renderUpdates();
+    else stopUpdatesPoll();
   }
 
   document.querySelectorAll("#nav [data-view]").forEach((button) => {
     button.addEventListener("click", () => showView(button.dataset.view));
+  });
+  document.querySelectorAll("#nav .nav-cat-toggle").forEach((toggle) => {
+    toggle.addEventListener("click", () => {
+      // The updates category doubles as a section link: opening it shows the panel.
+      if (toggle.dataset.catView) {
+        showView(toggle.dataset.catView);
+        return;
+      }
+      const cat = toggle.closest(".nav-cat");
+      if (!cat) return;
+      const opening = !cat.classList.contains("is-open");
+      document.querySelectorAll("#nav .nav-cat").forEach((other) => setCategory(other, false));
+      if (opening) setCategory(cat, true);
+    });
   });
   document.querySelectorAll("[data-goto]").forEach((button) => {
     button.addEventListener("click", () => showView(button.dataset.goto));
@@ -205,8 +244,6 @@
       document.querySelectorAll("[data-config-panel]").forEach((panel) => {
         panel.classList.toggle("is-active", panel.dataset.configPanel === button.dataset.configTab);
       });
-      if (button.dataset.configTab === "actualizaciones") renderUpdates();
-      else stopUpdatesPoll();
       if (button.dataset.configTab === "audio") void refreshAudioDevices();
     });
   });
@@ -5727,9 +5764,8 @@
     stopUpdatesPoll();
     panel.replaceChildren();
 
-    let lastDownload = null;
-
     // ---- fila de control: canal + buscar ----
+    let lastDownload = null;
     const controls = el("div", "update-controls");
     const channelLabel = el("label", "field-label", "Canal de actualizaciones");
     const channel = document.createElement("select");
@@ -5804,6 +5840,29 @@
       progressText.textContent = text;
     }
 
+    /** Abre la carpeta temporal con el instalador ya descargado, resaltando el archivo. */
+    async function openInstallerFolder(button, filePath) {
+      const bridge = window.tikliveDesktop;
+      const original = button.textContent;
+      button.disabled = true;
+      button.textContent = "Abriendo…";
+      try {
+        if (bridge && typeof bridge.openInstallerFolder === "function") {
+          await bridge.openInstallerFolder(filePath);
+          toast("Carpeta del instalador abierta en el explorador.", "ok");
+        } else if (bridge && typeof bridge.openExternal === "function") {
+          bridge.openExternal(`file:///${String(filePath).replace(/\\/g, "/")}`);
+        } else {
+          throw new Error("esta vista no tiene acceso al sistema de archivos");
+        }
+      } catch (error) {
+        toast(`No se pudo abrir la carpeta: ${errorMessage(error)}`, "error");
+      } finally {
+        button.disabled = false;
+        button.textContent = original;
+      }
+    }
+
     function offerInstall(buttonHost) {
       const bridge = window.tikliveDesktop;
       if (bridge && typeof bridge.installUpdatePackage === "function" && lastDownload) {
@@ -5813,10 +5872,10 @@
         install.addEventListener("click", async () => {
           install.disabled = true;
           openFolderBtn.disabled = true;
-          install.textContent = "Instalando…";
+          install.textContent = "Iniciando instalador…";
           try {
             await withRetry(() => bridge.installUpdatePackage(lastDownload.filePath), 1, 800);
-            toast("Instalador iniciado. La aplicación se cerrará para completar la actualización.", "ok");
+            toast("Instalador iniciado. La aplicación se cerrará en unos segundos.", "ok");
           } catch (error) {
             install.disabled = false;
             openFolderBtn.disabled = false;
@@ -5826,13 +5885,7 @@
         });
         const openFolderBtn = el("button", "btn btn-small", "Abrir carpeta");
         openFolderBtn.type = "button";
-        openFolderBtn.addEventListener("click", async () => {
-          if (bridge.openExternal) {
-            bridge.openExternal(`file:///${lastDownload.filePath.replace(/\\/g, "/")}`);
-          } else {
-            toast("No se pudo abrir la carpeta.", "error");
-          }
-        });
+        openFolderBtn.addEventListener("click", () => void openInstallerFolder(openFolderBtn, lastDownload.filePath));
         wrapper.append(install, openFolderBtn);
         wrapper.append(el("span", "card-note", "Se cerrará la aplicación al instalar."));
         buttonHost.append(wrapper);
@@ -5840,9 +5893,7 @@
         const wrapper = el("div", "update-install-actions");
         const openFolderBtn = el("button", "btn btn-small btn-primary", "Abrir carpeta del instalador");
         openFolderBtn.type = "button";
-        openFolderBtn.addEventListener("click", () => {
-          window.open(`file:///${lastDownload.filePath.replace(/\\/g, "/")}`, "_blank");
-        });
+        openFolderBtn.addEventListener("click", () => void openInstallerFolder(openFolderBtn, lastDownload.filePath));
         wrapper.append(openFolderBtn);
         wrapper.append(
           el(
@@ -5859,14 +5910,29 @@
       setProgress(true, 0, "Preparando descarga…");
       startButton.disabled = true;
       stopUpdatesPoll();
+      // El servidor pasa por "checking"/"idle" mientras valida la versión antes de
+      // descargar: son estados pendientes, no errores. Solo se rinde tras el plazo.
+      const deadline = Date.now() + 120_000;
+      let failures = 0;
+      let lastStatus = "";
+      const finishError = (text) => {
+        stopUpdatesPoll();
+        setProgress(false);
+        showCard(el("div", "update-card update-error", text));
+        startButton.disabled = false;
+      };
       const tick = async () => {
         let s;
         try {
           s = await api("/api/updates/status");
+          failures = 0;
         } catch {
+          failures += 1;
+          if (failures >= 3) finishError("Sin respuesta del servidor local al consultar la descarga.");
           return;
         }
         if (s.status === "downloading") {
+          lastStatus = "downloading";
           setProgress(
             true,
             s.percent ?? 0,
@@ -5874,9 +5940,9 @@
           );
           return;
         }
-        stopUpdatesPoll();
         if (s.status === "downloaded") {
           lastDownload = s;
+          stopUpdatesPoll();
           setProgress(true, 100, `Instalador listo: ${s.assetName} (${updateMb(s.size)})`);
           const card = el("div", "update-card update-available");
           const host = el("div", "card-actions wrap");
@@ -5885,9 +5951,19 @@
           offerInstall(host);
           return;
         }
-        setProgress(false);
-        showCard(el("div", "update-card update-error", `Error al descargar: ${s.message ?? "desconocido"}`));
-        startButton.disabled = false;
+        if (s.status === "error") {
+          finishError(`Error al ${s.phase === "download" ? "descargar" : "comprobar"}: ${s.message ?? "desconocido"}`);
+          return;
+        }
+        if (s.status === "checking" || s.status === "idle" || lastStatus === "downloading") {
+          if (Date.now() > deadline) {
+            finishError("La descarga no arrancó a tiempo. Vuelve a buscar actualizaciones e inténtalo otra vez.");
+            return;
+          }
+          setProgress(true, 0, s.status === "checking" ? "Comprobando la última versión en GitHub…" : "Preparando descarga…");
+          return;
+        }
+        finishError(`Estado de descarga desconocido: ${s.status ?? "desconocido"}`);
       };
       state.updatesPollTimer = setInterval(tick, 1000);
       tick();
@@ -5988,9 +6064,43 @@
       }
     });
 
-    showCard(
-      el("p", "card-note", "Elige el canal y pulsa «Buscar actualizaciones» para comparar con GitHub."),
+    // Al abrir el panel se retoma una descarga en curso: el servidor conserva el estado,
+    // así que no hay que obligar al usuario a volver a pulsar nada.
+    const idleHint = el(
+      "p",
+      "card-note",
+      "Elige el canal y pulsa «Buscar actualizaciones» para comparar con GitHub.",
     );
+    try {
+      const current = await api("/api/updates/status");
+      if (current.status === "downloaded") {
+        lastDownload = current;
+        setProgress(true, 100, `Instalador listo: ${current.assetName} (${updateMb(current.size)})`);
+        const card = el("div", "update-card update-available");
+        const host = el("div", "card-actions wrap");
+        card.append(el("strong", "", `Descarga completa (${current.tag})`), host);
+        showCard(card);
+        offerInstall(host);
+        return;
+      }
+      if (current.status === "downloading" || current.status === "checking") {
+        pollInstallStatus(checkButton);
+        return;
+      }
+      if (current.status === "error") {
+        showCard(
+          el(
+            "div",
+            "update-card update-error",
+            `Descarga anterior fallida: ${current.message ?? "error desconocido"}. Vuelve a buscar actualizaciones.`,
+          ),
+        );
+        return;
+      }
+    } catch {
+      // Sin respuesta del estado: se muestra la pista normal; Buscar dará el error real.
+    }
+    showCard(idleHint);
   }
 
   // ---------- Panel Interactividad: encuestas, ruleta y tienda de canjes ----------
@@ -6531,45 +6641,72 @@
     }
   }
 
-  async function saveHudConfig() {
+  // Muestra retroalimentación real en el botón mientras se ejecuta la acción: textura de
+  // carga, bloqueo frente a doble clic y restauración garantizada incluso si falla.
+  async function hudBusy(button, busyLabel, action) {
+    if (!button) {
+      await action();
+      return;
+    }
+    const original = button.textContent;
+    button.disabled = true;
+    button.textContent = busyLabel;
+    try {
+      await action();
+    } finally {
+      button.disabled = false;
+      button.textContent = original;
+    }
+  }
+
+  async function saveHudConfig(button) {
     try {
       await hudInvoke("hud_save_config", { settings: readHudForm() });
+      $("hud-status").textContent = "Configuración del HUD guardada y aplicada al overlay.";
       toast("Configuración del HUD actualizada.", "ok");
       await loadHudConfig();
     } catch (error) {
+      $("hud-status").textContent = `No se pudo guardar: ${errorMessage(error)}`;
       toast(`No se pudo guardar la configuración del HUD: ${errorMessage(error)}`, "error");
     }
   }
 
-  async function refreshHud() {
+  async function refreshHud(button) {
     try {
       await hudInvoke("hud_refresh");
+      $("hud-status").textContent = "HUD refrescado: el overlay recargó con la configuración actual.";
       toast("HUD refrescado.", "ok");
     } catch (error) {
+      $("hud-status").textContent = `No se pudo refrescar el HUD: ${errorMessage(error)}`;
       toast(`No se pudo refrescar el HUD: ${errorMessage(error)}`, "error");
     }
   }
 
-  async function restartHud() {
+  async function restartHud(button) {
     try {
       await hudInvoke("hud_restart");
+      $("hud-status").textContent = "HUD reiniciado: ventana recreada desde cero.";
       toast("HUD reiniciado: ventana recreada desde cero.", "ok");
+      await loadHudConfig();
     } catch (error) {
+      $("hud-status").textContent = `No se pudo reiniciar el HUD: ${errorMessage(error)}`;
       toast(`No se pudo reiniciar el HUD: ${errorMessage(error)}`, "error");
     }
   }
 
-  async function resetHud() {
+  async function resetHud(button) {
     try {
       await hudInvoke("hud_reset_defaults");
+      $("hud-status").textContent = "Valores predeterminados restaurados y aplicados.";
       toast("Valores predeterminados restaurados.", "ok");
       await loadHudConfig();
     } catch (error) {
+      $("hud-status").textContent = `No se pudieron restaurar los valores por defecto: ${errorMessage(error)}`;
       toast(`No se pudieron restaurar los valores por defecto: ${errorMessage(error)}`, "error");
     }
   }
 
-  async function restoreHudTemplate() {
+  async function restoreHudTemplate(button) {
     const helpers = await loadHudHelpers();
     const template = helpers.baseTemplate;
     $("hud-custom-html").value = template?.html || "";
@@ -6577,9 +6714,38 @@
     $("hud-custom-js").value = template?.js || "";
     toast(
       template
-        ? "Plantilla base restaurada. Pulsa «Actualizar configuración» para aplicarla."
-        : "Plantilla base restaurada (editores vacíos). Pulsa «Actualizar configuración» para aplicarla.",
+        ? "Plantilla base restaurada. Pulsa «Guardar configuración» para aplicarla."
+        : "Plantilla base restaurada (editores vacíos). Pulsa «Guardar configuración» para aplicarla.",
     );
+  }
+
+  // El overlay puede moverse, cerrarse o mostrarse solo (minimizar la app): la vista
+  // refresca el estado real mientras está abierta para que el badge no mienta.
+  let hudSyncTimer = null;
+
+  function stopHudSync() {
+    if (hudSyncTimer) {
+      clearInterval(hudSyncTimer);
+      hudSyncTimer = null;
+    }
+  }
+
+  function startHudSync() {
+    if (!IS_DESKTOP_APP || hudSyncTimer) return;
+    hudSyncTimer = setInterval(async () => {
+      try {
+        const config = await hudInvoke("hud_get_config");
+        const badge = $("hud-state-badge");
+        if (badge) badge.textContent = config.visible ? "Activo" : "Inactivo";
+        const visibleBox = $("hud-visible");
+        if (visibleBox && visibleBox.checked !== Boolean(config.visible)) {
+          visibleBox.checked = Boolean(config.visible);
+          hudConfig = config;
+        }
+      } catch {
+        stopHudSync();
+      }
+    }, 3000);
   }
 
   async function applyHudPreset(preset) {
@@ -6613,11 +6779,44 @@
   }
 
   function wireHudPanel() {
-    $("hud-save").addEventListener("click", () => void saveHudConfig());
-    $("hud-refresh").addEventListener("click", () => void refreshHud());
-    $("hud-restart").addEventListener("click", () => void restartHud());
-    $("hud-reset").addEventListener("click", () => void resetHud());
-    $("hud-restore-template").addEventListener("click", () => void restoreHudTemplate());
+    $("hud-save").addEventListener("click", (event) => void hudBusy(event.currentTarget, "Guardando…", saveHudConfig));
+    $("hud-refresh").addEventListener(
+      "click",
+      (event) => void hudBusy(event.currentTarget, "Refrescando…", refreshHud),
+    );
+    $("hud-restart").addEventListener(
+      "click",
+      (event) => void hudBusy(event.currentTarget, "Reiniciando…", restartHud),
+    );
+    $("hud-reset").addEventListener(
+      "click",
+      (event) => void hudBusy(event.currentTarget, "Restaurando…", resetHud),
+    );
+    $("hud-restore-template").addEventListener(
+      "click",
+      (event) => void hudBusy(event.currentTarget, "Cargando plantilla…", restoreHudTemplate),
+    );
+    // El interruptor de visibilidad actúa al instante (hud_show/hud_hide) en lugar de
+    // esperar a guardar, y revierte si el shell rechaza la orden.
+    const visibleBox = $("hud-visible");
+    if (visibleBox) {
+      visibleBox.addEventListener("change", async (event) => {
+        const wanted = event.target.checked;
+        if (!IS_DESKTOP_APP) return;
+        visibleBox.disabled = true;
+        try {
+          await hudInvoke(wanted ? "hud_show" : "hud_hide");
+          const badge = $("hud-state-badge");
+          if (badge) badge.textContent = wanted ? "Activo" : "Inactivo";
+          $("hud-status").textContent = wanted ? "HUD mostrado." : "HUD oculto.";
+        } catch (error) {
+          visibleBox.checked = !wanted;
+          toast(`No se pudo ${wanted ? "mostrar" : "ocultar"} el HUD: ${errorMessage(error)}`, "error");
+        } finally {
+          visibleBox.disabled = false;
+        }
+      });
+    }
     $("hud-opacity").addEventListener("input", (event) => updateHudOpacityLabel(event.target.value));
     document.querySelectorAll("#hud-position-preset [data-hud-preset]").forEach((button) => {
       button.addEventListener("click", () => void applyHudPreset(button.dataset.hudPreset));
